@@ -1,0 +1,29 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Debug LVGL Simulator",
+      "program": "${workspaceFolder}/build/bin/lvgl_simulator",
+      "windows": {
+        "program": "${workspaceFolder}/build/bin/lvgl_simulator.exe"
+      },
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "Build"
+    },
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Debug UI Simulator (ui/sim)",
+      "program": "${workspaceFolder}/ui/build/bin/lvgl_simulator",
+      "windows": {
+        "program": "${workspaceFolder}/ui/build/bin/lvgl_simulator.exe"
+      },
+      "args": [],
+      "cwd": "${workspaceFolder}/ui",
+      "preLaunchTask": "Build UI Simulator"
+    }
+  ]
+}

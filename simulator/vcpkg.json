@@ -1,0 +1,8 @@
+{
+  "name": "motosync-simulator",
+  "version-string": "0.1.0",
+  "dependencies": [
+    "sdl2"
+  ],
+  "builtin-baseline": "3844c016bf30f6371cfc9cf79afa27bf15a4004a"
+}
