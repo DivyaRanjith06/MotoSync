@@ -8,9 +8,9 @@ Run the standalone host suite in Debug and Release from a C++17 developer shell.
 | VR-02 | R2 → VAL-002 | C++ tests pass valid, malformed, partial and overlong synthetic UART records with recovery and no partial updates. | Verify actual framing, encoding, domains and accepted fields on both controllers. |
 | VR-03 | R3 → VAL-003 | Tests exercise exact and exceeded UART buffer limits and demonstrate recovery. BLE work is limited to the known payload fields and at most 20 street bytes. | Verify live queue budgets, receive-loop limits, target memory and timing. |
 | VR-04 | R1, R2, R3 → VAL-004 | Host tests verify redacted reason counts, one increment per rejection and saturation at 65,535. Validators produce no raw diagnostic output. | Verify live diagnostic summaries and adapter rejection counts. |
-| VR-05 | R4 → FR-001 | `signal_test` checks default availability, timestamps and status predicate. Add fake-clock samples at, before and after each expiry. | Confirm approved expiry deadlines and real clock behaviour. |
-| VR-06 | R4 → FR-002 | Compare current values and accepted timestamps after malformed, rejected and retired-connection events. | Exercise reconnect and late callbacks with the team adapter. |
-| VR-07 | R4 → FR-003 | Trigger loss and expiry while the virtual actuator is pending or active. Check invalidation, cancellation requests and no retired output. | Measure actual motor stopping and cancellation on authorized hardware. |
+| VR-05 | R4 → FR-001 | C++ and Kotlin fake-clock tests cover unavailable defaults, time zero, independent deadlines, boundary expiry, time regression and signed timer limits. C++ also tests a separate UART deadline. | Confirm approved expiry deadlines, poll cadence and real clock behaviour. |
+| VR-06 | R4 → FR-002 | F1-gated tests compare state and timestamps after rejected, unrelated and retired events. Reconnect starts fresh and new accepted data restores validity. C++ verifies UART isolation from BLE. | Exercise reconnect and late callbacks with the team adapter. |
+| VR-07 | R4 → FR-003 | Both languages verify one cancellation of applicable remote work on navigation expiry, explicit stop, disconnect or observed clock fault. A fake sink drops queued work, and delayed retired callbacks fail to enqueue. | Verify real actuator queue invalidation and measure actual motor stopping on authorized hardware. |
 | VR-08 | R5 → PRIV-001 | Run a redacted release scan against synthetic tracked files and packaged artifacts with planted credential patterns. | Apply the scanner to approved clean release outputs. |
 | VR-09 | R5 → PRIV-002 | Check that release evidence records owner remediation and restrictions without exposing key values. | Owner confirms rotation or revocation and cloud restrictions. |
 | VR-10 | R6 → PRIV-003 | Test synthetic migration, deletion, restart and storage failure. | Verify backup and transfer exclusions on an authorized Android environment. |
@@ -23,4 +23,10 @@ Fresh x64 MSVC/Ninja builds completed in Debug and Release. Both passed `signal_
 - Both C++ configurations and Kotlin agreed on all 74 shared fixtures and 2,048 generated BLE payloads. Each rejected 1,845 of the generated payloads. Additional checks exercised state gating and counter saturation.
 - Each C++ UART run passed 59 named checks, plus 512 deterministic malformed records and 512 following recovery records. Additional repeated input drove rejection counters to saturation.
 
-BLE fixtures are synthetic examples of the audited Android formats. UART fixtures use the supplied layout and synthetic integration settings. ESP32 and Android adapter checks, freshness, and Android privacy remain pending. [Packet validation and integration](packet_validation.md)
+BLE fixtures are synthetic examples of the audited Android formats. UART fixtures use the supplied layout and synthetic integration settings. ESP32 and Android packet-validation adapter checks remain pending. [Packet validation and integration](packet_validation.md)
+
+## F2 host evidence
+
+- Fresh x64 MSVC/Ninja builds passed four CTest targets in Debug and Release. Kotlin 2.2.10 with Temurin JDK 17 passed the BLE validation and freshness suites.
+- Both C++ builds and Kotlin matched all **62** shared BLE freshness events, including signal status, timestamp, decoded value, cancellation output and simulated queue state. Each C++ build also passed **12** UART freshness and isolation checks. Additional checks covered invalid deadline configuration and expiry at the signed clock limit.
+- The shared fixture uses synthetic 5, 6 and 7 ms deadlines for navigation, fuel and battery. These values exercise boundaries on the host. Device deadlines, timing adapters, and physical stop limits remain open. [Integration hooks](../../README.md#f2-freshness-and-fail-safe-hooks)

@@ -36,3 +36,17 @@ set_target_properties(motosync_uart_record_validation PROPERTIES CXX_EXTENSIONS 
 add_executable(uart_record_validation_test unit/uart_record_validation_test.cpp)
 target_link_libraries(uart_record_validation_test PRIVATE motosync_uart_record_validation)
 add_test(NAME uart_record_validation_test COMMAND uart_record_validation_test)
+
+add_library(motosync_communication_freshness STATIC
+    ../core/cluster_security/communication_freshness.cpp
+)
+target_link_libraries(motosync_communication_freshness PUBLIC motosync_ble_payload_validation)
+set_target_properties(motosync_communication_freshness PROPERTIES CXX_EXTENSIONS NO)
+
+add_executable(communication_freshness_test unit/communication_freshness_test.cpp)
+target_link_libraries(communication_freshness_test PRIVATE
+    motosync_communication_freshness motosync_uart_record_validation
+)
+add_test(NAME communication_freshness_test COMMAND communication_freshness_test
+    "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/ble_freshness.tsv"
+    "${CMAKE_CURRENT_BINARY_DIR}/freshness-decisions.txt")

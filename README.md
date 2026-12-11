@@ -5,20 +5,31 @@ MotoSync combines an Android navigation app, ESP32 vehicle firmware and an Ardui
 | Feature | Scope | Implementation status |
 | --- | --- | --- |
 | F1 Secure Packet and Command Validation | Validate existing BLE payloads and bounded UART records. Reject malformed input with bounded, redacted diagnostics. | C++ and Kotlin BLE validators, C++ UART parser, and saturating rejection counters verified on the host. Live adapters and firmware contract checks are pending. |
-| F2 Communication Freshness and Fail-Safe Handling | Use monotonic receive time for navigation and telemetry, invalidate state on disconnect, and request local haptic cancellation. | The portable signal model and its tests are present. Expiry and cancellation logic are pending. |
+| F2 Communication Freshness and Fail-Safe Handling | Use monotonic receive time for navigation and telemetry, invalidate state on disconnect, and request local haptic cancellation. | C++ and Kotlin freshness logic exercised on the host. Firmware and Android adapters and physical stopping checks are pending. |
 | F3 Android Sensitive-Data Protection | Check artifacts for credential exposure, protect ride history and backups, make deletion consistent, and redact BLE diagnostics. | The source audit is recorded. Android changes and device verification are pending. |
 
 ## Integration boundaries
 
 The Android GATT link and controller-to-controller UART keep their present UUIDs and wire formats. Security modules sit at the receive, state-update, actuation, storage and release boundaries. Android UI, routing and Arduino_GFX rendering stay with the existing application and firmware. [Project context and integration plan](PROJECT_CONTEXT.md)
 
+### F2 freshness and fail-safe hooks
+
+- The BLE tracker maintains separate navigation, fuel and battery timestamps. A fresh fuel fault is reported as `Fault`. Accepted street, trip and haptic messages leave those timestamps unchanged. Navigation off clears guidance. Expiry marks the affected reading `Stale`. Disconnect clears all BLE readings and reconnect begins with unavailable state.
+- Supply positive deadlines and nonnegative signed 64-bit monotonic milliseconds. Timestamp zero is valid. Poll independently of traffic because malformed and retired callbacks leave state and the clock watermark untouched. A reading expires when elapsed time reaches its deadline. Subtract timestamps to avoid overflow from adding deadlines. An observed negative or regressed clock clears that tracker's state and requests cancellation if remote work may be pending. Recovery needs a good time at or above the last observed time and a new accepted reading. If the clock source is reset, recreate the tracker after retiring old callback routes.
+- On **ESP32**, capture the ID returned by `connect()` in each connection's callbacks, pass it to `receive()` and `disconnect()`, and serialize them with periodic `poll()`. Use a source that supplies monotonic time across timer wraps. Dispatch only `Applied` input. Deliver cancellation before dispatching replacement work and have the existing actuator owner drop queued remote effects and stop the active remote effect. Keep local actuation outside that path.
+- On **Android**, attach the local ID to the actual GATT connection in `BleClusterLink.kt` and forward fuel/battery notifications with that captured ID. Process disconnect and periodic polls on the same serialized owner, using Android's monotonic clock. Read status before treating telemetry as current and retain the existing fuel-fault interpretation. Keep outgoing navigation encoding and UI unchanged.
+- Feed accepted F1 UART records into the separate C++ UART freshness tracker and poll it independently. BLE lifecycle events never update its vehicle record. Confirm device deadlines, timer behavior and cancellation latency during integration.
+
+Freshness measures time since local receipt and acceptance. The sender's original message age remains unknown, and replay protection is outside F2. [Verification evidence](docs/security/verification_matrix.md#f2-host-evidence)
+
 ## Repository and host tests
 
 | Path | Purpose |
 | --- | --- |
 | `core/interfaces/` | Portable signal representation |
-| `core/cluster_security/` | C++ BLE and UART validators with rejection counters |
+| `core/cluster_security/` | C++ validation, rejection counters and BLE/UART freshness |
 | `kotlin/validation/` | Standalone Kotlin/JVM BLE validator |
+| `kotlin/freshness/` | Standalone Kotlin/JVM BLE freshness tracker |
 | `tests/` | Standalone CMake/CTest targets, Kotlin tests and shared BLE fixtures |
 | `docs/security/` | Audit evidence, threat analysis, requirements and verification |
 
@@ -26,7 +37,7 @@ Use C++17, CMake and Ninja from a developer shell. Windows examples use x64 MSVC
 
 ~~~powershell
 foreach ($config in @('Debug', 'Release')) {
-    $out = "build/f1-$config"
+    $out = "build/f2-$config"
     cmake -S tests -B $out -G Ninja "-DCMAKE_BUILD_TYPE=$config" `
       "-DCMAKE_TRY_COMPILE_CONFIGURATION=$config" `
       "-DCMAKE_CXX_FLAGS_DEBUG=/Z7 /Ob0 /Od /RTC1"
@@ -38,28 +49,36 @@ foreach ($config in @('Debug', 'Release')) {
 }
 ~~~
 
-Run Kotlin with the workspace-local Kotlin 2.2.10 and JDK 17 from SEC-04. The following also compares each BLE decision with the C++ Debug and Release outputs.
+Run Kotlin with the workspace-local Kotlin 2.2.10 and JDK 17 from SEC-04. Compare the BLE validation and freshness decisions with both C++ builds.
 
 ~~~powershell
 $jdk = (Get-ChildItem build/sec04-tools/jdk -Directory | Select-Object -First 1).FullName
 $kotlin = (Resolve-Path build/sec04-tools/kotlin/kotlinc).Path
 $java = Join-Path $jdk bin/java.exe
 $stdlib = Join-Path $kotlin lib/kotlin-stdlib.jar
-$out = 'build/f1-kotlin'
+$out = 'build/f2-kotlin'
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 & $java -cp "$kotlin/lib/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler `
-    -no-stdlib -no-reflect -classpath $stdlib -jvm-target 17 -d "$out/validation-tests.jar" `
-    kotlin/validation/BlePayloadValidation.kt tests/kotlin/BlePayloadValidationTest.kt
+    -no-stdlib -no-reflect -classpath $stdlib -jvm-target 17 -d "$out/security-tests.jar" `
+    kotlin/validation/BlePayloadValidation.kt kotlin/freshness/CommunicationFreshness.kt `
+    tests/kotlin/BlePayloadValidationTest.kt tests/kotlin/CommunicationFreshnessTest.kt
 if ($LASTEXITCODE -ne 0) { throw 'Kotlin compilation failed' }
-& $java -cp "$out/validation-tests.jar;$stdlib" motosync.security.BlePayloadValidationTestKt `
+& $java -cp "$out/security-tests.jar;$stdlib" motosync.security.BlePayloadValidationTestKt `
     tests/fixtures/ble_payloads.tsv "$out/ble-decisions.txt"
-if ($LASTEXITCODE -ne 0) { throw 'Kotlin tests failed' }
+if ($LASTEXITCODE -ne 0) { throw 'Kotlin BLE validation tests failed' }
+& $java -cp "$out/security-tests.jar;$stdlib" motosync.security.CommunicationFreshnessTestKt `
+    tests/fixtures/ble_freshness.tsv "$out/freshness-decisions.txt"
+if ($LASTEXITCODE -ne 0) { throw 'Kotlin freshness tests failed' }
 foreach ($config in @('Debug', 'Release')) {
-    cmake -E compare_files "build/f1-$config/ble-decisions.txt" "$out/ble-decisions.txt"
-    if ($LASTEXITCODE -ne 0) { throw "BLE decisions differ in $config" }
+    foreach ($decisions in @('ble-decisions.txt', 'freshness-decisions.txt')) {
+        cmake -E compare_files "build/f2-$config/$decisions" "$out/$decisions"
+        if ($LASTEXITCODE -ne 0) { throw "$decisions differ in $config" }
+    }
 }
 ~~~
 
 F1 host verification passed all three CTest targets in Debug and Release. Kotlin and both C++ builds agreed on 2,122 BLE inputs. UART tests verified 512 malformed records and 512 following recovery records, in addition to named checks. [Packet rules and integration hooks](docs/security/packet_validation.md) · [Verification evidence](docs/security/verification_matrix.md)
+
+F2 host verification passed all four CTest targets in Debug and Release and both Kotlin JVM suites. All three runs matched on 62 shared BLE freshness events. Each C++ run passed 12 UART freshness and isolation checks. Host deadlines are synthetic. [F2 evidence](docs/security/verification_matrix.md#f2-host-evidence)
 
 Validation checks message shape and permitted values. Freshness limits how long accepted values remain current. Peer authentication, cryptographic integrity and replay protection remain open risks. Final integration needs actual endpoint revisions, framing, limits, stop behaviour, and authorized device evidence. Cloud credential rotation and restrictions require owner-side release evidence. [Threat assessment](docs/security/TARA.md) · [Verification results and pending checks](docs/security/verification_matrix.md)
