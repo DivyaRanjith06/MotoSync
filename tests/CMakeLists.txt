@@ -12,3 +12,14 @@ set_target_properties(signal_test PROPERTIES
 )
 
 add_test(NAME signal_test COMMAND signal_test)
+
+add_library(motosync_ble_payload_validation STATIC
+    ../core/cluster_security/ble_payload_validation.cpp
+)
+target_include_directories(motosync_ble_payload_validation PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_compile_features(motosync_ble_payload_validation PUBLIC cxx_std_17)
+set_target_properties(motosync_ble_payload_validation PROPERTIES CXX_EXTENSIONS NO)
+
+add_executable(ble_payload_validation_test unit/ble_payload_validation_test.cpp)
+target_link_libraries(ble_payload_validation_test PRIVATE motosync_ble_payload_validation)
+add_test(NAME ble_payload_validation_test COMMAND ble_payload_validation_test)

@@ -1,52 +1,40 @@
-# MotoSync
+# MotoSync — Security Features
 
-MotoSync is a supplementary smart motorcycle instrument cluster intended to reduce the need for riders to look at their phones during navigation. The planned system combines a dedicated display, smartphone-connected navigation, vehicle information, and directional haptic feedback.
+MotoSync combines an Android navigation app, ESP32 vehicle firmware and an Arduino_GFX motorcycle display. The system is a supplementary engineering prototype. This repository develops three security features for its existing communication paths.
 
-MotoSync is an educational engineering prototype. Automotive certification and replacement of the OEM speedometer are outside the project scope.
+| Feature | Scope | Implementation status |
+| --- | --- | --- |
+| F1 Secure Packet and Command Validation | Validate existing BLE payloads and bounded UART records. Reject malformed input with bounded, redacted diagnostics. | Portable BLE payload checks and host tests are present. UART parsing, diagnostics and live adapters are pending. |
+| F2 Communication Freshness and Fail-Safe Handling | Use monotonic receive time for navigation and telemetry, invalidate state on disconnect, and request local haptic cancellation. | The portable signal model and its tests are present. Expiry and cancellation logic are pending. |
+| F3 Android Sensitive-Data Protection | Check artifacts for credential exposure, protect ride history and backups, make deletion consistent, and redact BLE diagnostics. | The source audit is recorded. Android changes and device verification are pending. |
 
-## Current status
+## Integration boundaries
 
-The Windows simulator runs the LVGL widgets demo at 800 × 480 in RGB565. Build, startup, rendering, and mouse input have been verified. The MotoSync dashboard, portable cluster logic, security validation, mock interfaces, and automated tests are planned. [Simulator baseline evidence](docs/test_evidence/simulator_baseline.md)
+The Android GATT link and controller-to-controller UART keep their present UUIDs and wire formats. Security modules sit at the receive, state-update, actuation, storage and release boundaries. Android UI, routing and Arduino_GFX rendering stay with the existing application and firmware. [Project context and integration plan](PROJECT_CONTEXT.md)
 
-## Build and run the desktop baseline
+## Repository and host tests
 
-Clone the repository and initialize its pinned LVGL submodule with these commands.
+| Path | Purpose |
+| --- | --- |
+| `core/interfaces/` | Portable signal representation |
+| `core/cluster_security/` | Portable BLE payload checks |
+| `tests/` | Standalone CMake/CTest targets |
+| `docs/security/` | Audit evidence, threat analysis, requirements and verification |
 
-```powershell
-git clone --recurse-submodules https://github.com/DivyaRanjith06/MotoSync.git
-Set-Location MotoSync
-```
+Use C++17, CMake and Ninja from a developer shell. Windows examples use x64 MSVC. Build outputs are ignored.
 
-For an existing checkout with a missing submodule, run `git submodule update --init --recursive` from the repository root.
+~~~powershell
+foreach ($config in @('Debug', 'Release')) {
+    $out = "build/security-$($config.ToLowerInvariant())"
+    cmake -S tests -B $out -G Ninja "-DCMAKE_BUILD_TYPE=$config" `
+      "-DCMAKE_TRY_COMPILE_CONFIGURATION=$config" `
+      "-DCMAKE_CXX_FLAGS_DEBUG=/Z7 /Ob0 /Od /RTC1"
+    if ($LASTEXITCODE -ne 0) { throw 'Configuration failed' }
+    cmake --build $out
+    if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+    ctest --test-dir $out --output-on-failure
+    if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+}
+~~~
 
-The verified Windows build used an x64 Visual Studio Build Tools developer environment, CMake, Ninja, Python with `pcpp`, and SDL2 already installed by vcpkg for `x64-windows`. The commands below reproduce that setup with an existing dependency installation at `simulator/vcpkg_installed`. Clean-machine dependency provisioning remains unverified.
-
-From the repository root, make the Visual Studio bundled CMake available in the developer shell. Set the PowerShell variables `$ninjaExe`, `$vcpkgToolchain`, and `$pythonExe` to the local paths for Ninja, `vcpkg.cmake`, and the Python interpreter with `pcpp`.
-
-```powershell
-$installed = (Resolve-Path simulator/vcpkg_installed).Path
-cmake -S simulator -B simulator/build-migration -G Ninja `
-  "-DCMAKE_MAKE_PROGRAM=$ninjaExe" "-DCMAKE_TOOLCHAIN_FILE=$vcpkgToolchain" `
-  "-DVCPKG_INSTALLED_DIR=$installed" -DVCPKG_MANIFEST_INSTALL=OFF `
-  -DVCPKG_TARGET_TRIPLET=x64-windows -DLV_FETCH_DEPENDENCIES=OFF `
-  "-DPython_EXECUTABLE=$pythonExe" -DCMAKE_BUILD_TYPE=Debug `
-  "-DCMAKE_C_FLAGS_DEBUG=/Z7 /Ob0 /Od /RTC1" `
-  "-DCMAKE_CXX_FLAGS_DEBUG=/Z7 /Ob0 /Od /RTC1"
-cmake --build simulator/build-migration --parallel 6
-Set-Location simulator
-& .\build-migration\bin\lvgl_simulator.exe
-```
-
-A successful launch prints this startup line.
-
-```text
-LVGL display: 800 x 480, RGB565 (0x12), 2 bytes/pixel
-```
-
-## Documentation
-
-- [Project context and workstreams](PROJECT_CONTEXT.md)
-- [Repository development instructions](AGENTS.md)
-- [System architecture](docs/architecture/system_architecture.md)
-- [Requirements](docs/requirements/requirements.md) and [open integration decisions](docs/requirements/open_decisions.md)
-- [Upstream simulator README](simulator/README.md) and [upstream attribution](UPSTREAM.md)
+Validation checks message shape and permitted values. Freshness limits how long accepted values remain current. Peer authentication, cryptographic integrity and replay protection remain open risks. Final integration needs actual endpoint revisions, framing, limits, stop behaviour, and authorized device evidence. Cloud credential rotation and restrictions require owner-side release evidence. [Threat assessment](docs/security/TARA.md) · [Verification results and pending checks](docs/security/verification_matrix.md)

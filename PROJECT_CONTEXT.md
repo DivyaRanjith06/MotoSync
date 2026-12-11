@@ -1,28 +1,26 @@
-# MotoSync project context
+# MotoSync security project context
 
-## Purpose and scope
+MotoSync is a supplementary motorcycle instrument prototype with an Android navigation app, Arduino firmware on ESP32 and ESP32-S3, and an Arduino_GFX dashboard. The active contribution covers only legacy message validation, communication freshness and fail-safe handling, and Android sensitive-data protection. [Security requirements](docs/security/security_requirements.md)
 
-MotoSync is an educational prototype for a supplementary motorcycle instrument cluster. It aims to keep navigation cues and vehicle information available on a dedicated display, with directional haptic feedback. The OEM speedometer remains the vehicle's primary instrument.
+## Existing architecture and security hooks
 
-## Workstreams
+| Boundary | Existing contract | Minimal security hook |
+| --- | --- | --- |
+| Android ↔ cluster BLE | Existing characteristics carry navigation, street, trip, vibration strength, test buzz, fuel and battery records. The audited Android source is pinned in SEC-01. | Validate the characteristic and byte payload before dispatch. Track connection-local freshness at receiver boundaries. Keep diagnostic output redacted. |
+| Controller ↔ controller UART | Supplied configuration is 115200 baud, 8N1, nominal 500 ms updates. The supplied `DATA` record contains 17 fields after its prefix. | Confirm actual delimiters and bounds. Assemble bounded records, validate before publishing, and resynchronize after overflow. |
+| Vehicle state → display and haptics | Arduino_GFX and the existing actuator layer consume vehicle and guidance state. Firmware source is unavailable in the inspected branches. | Expose validity changes and cancellation through existing interfaces. Keep wireless input outside the write authority for vehicle measurements. |
+| Android state → storage, diagnostics and releases | Ride history has two stores in the audited revision. The APK and diagnostics have documented exposure concerns. | Use one authoritative ride store, verify deletion and backup exclusions, redact BLE diagnostics, and gate artifact publication. |
 
-| Workstream | Responsibilities |
-| --- | --- |
-| Hardware | ESP32 and ESP32-S3 firmware integration, sensors, display bring-up, calibration, physical wiring, UART communication, and hardware-facing interfaces |
-| Android | Android navigation application, BLE communication, navigation messages, and connection management |
-| Cluster software | Hardware-independent dashboard UI, calculations, validation, security-related logic, PC simulation, mock inputs, and automated verification |
+Supplied UART record: `DATA,ax,ay,az,gx,gy,gz,temp,lux,lat,lon,speed,gpsFix,sound,fuelRaw,fuelPercent,mpuOK,lightOK`. The reported update cadence is context for integration testing. Expiry and cancellation deadlines require separate evidence. [Audit summary](docs/security/audit_summary.md)
 
-The team still needs to confirm end-to-end security integration ownership and responsibility for firmware integration handoffs.
+## Integration and branch preparation
 
-## Development state
+The sole published team branch at inspection contains the Android application at `a5fc4f8061d8436d5c4453c756da773c848e2ba8`. Its tree contains no firmware or integrated application-and-firmware base. It is newer than the audited Android revision. Re-review affected functions against the eventual integration commit before editing team source. [Team tree inspected](https://github.com/roboticengguseratvit/motosync/tree/a5fc4f8061d8436d5c4453c756da773c848e2ba8)
 
-- The **verified** desktop baseline builds and starts at 800 × 480 in RGB565 with 2 bytes per pixel. Rendering and mouse input were also checked in the widgets demo.
-- **Planned** work includes the portable cluster and security logic, LVGL dashboard, mock HAL and BLE inputs, and automated tests.
-- **Provisional** choices are C++17 for portable core modules and RGB565 for firmware rendering, subject to hardware confirmation.
-- **Open** decisions include firmware versions, data contracts, calibration, timing, authentication, and ownership.
+The personal project and team repository have independent histories. When the integrated team revision is available, verify its exact SHA and create local `security-features` **from that team revision**. Use it as the source for a PR targeting the integrated team branch. With no direct write access, use a fork of the team repository and the same upstream base. Publication requires explicit approval.
 
-[Architecture](docs/architecture/system_architecture.md) · [Requirements](docs/requirements/requirements.md) · [Open decisions](docs/requirements/open_decisions.md) · [Baseline evidence](docs/test_evidence/simulator_baseline.md)
+Transfer the portable security sources and needed signal interface, their tests, relevant security documentation, and narrowly scoped Android and firmware integration diffs. Apply them as file-level changes on the team base, then list the reason for each existing source change. Keep the personal history, legacy tooling and archives outside the transfer. The team base remains pending, so the transfer plan is prepared without a branch from the Android-only tip.
 
-## Public and local information
+## Integration inputs
 
-Keep committed documentation suitable for the public repository. Store credentials, provisioning secrets, personal contact information, private team discussions, proprietary material, machine-specific paths, and unredacted logs in local or access-controlled storage.
+Obtain both firmware revisions, actual BLE stack and characteristic behaviour, UART framing and size limits, accepted field ranges, monotonic clock behaviour, freshness deadlines and physical haptic stop bounds. Host testing can use synthetic fixtures now. Final device verification also needs the Android build and backup/transfer environment. [Verification matrix](docs/security/verification_matrix.md)

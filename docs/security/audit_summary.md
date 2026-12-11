@@ -1,6 +1,6 @@
-# SEC-02 audit evidence
+# SEC-01 Android audit evidence
 
-SEC-01 reviewed the Android `member2-app` branch at commit `7c669ad10e2320a89c30153a9535c22bd26370d5`. SEC-02 uses that same source revision. The evidence covers code and the tracked artifact from SEC-01. Firmware, cloud settings, and runtime behaviour remain outside the available evidence. [Pinned Android source](https://github.com/roboticengguseratvit/motosync/tree/7c669ad10e2320a89c30153a9535c22bd26370d5)
+SEC-01 reviewed the Android branch at commit `7c669ad10e2320a89c30153a9535c22bd26370d5`. This record preserves the findings from that source revision and its tracked artifact. The current scope uses those findings as inputs for legacy validation, freshness and Android privacy. Firmware, cloud settings and runtime behaviour remain outside the available evidence. [Pinned Android source](https://github.com/roboticengguseratvit/motosync/tree/7c669ad10e2320a89c30153a9535c22bd26370d5)
 
 **Confirmed** means the behaviour is visible in the Android source or was observed in the tracked artifact. **Inferred** means the consequence follows under a stated scenario and has no runtime evidence. **Firmware-dependent** means a claim needs the ESP32 source or authorized hardware verification. These labels describe different parts of a finding and can coexist.
 

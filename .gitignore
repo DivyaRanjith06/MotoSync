@@ -3,9 +3,6 @@ build/
 build-*/
 out/
 cmake-build-*/
-vcpkg_installed/
-_deps/
-.deps/
 .cache/
 compile_commands.json
 
@@ -15,8 +12,7 @@ compile_commands.json
 CMakeUserPresets.json
 *.local.code-workspace
 
-# Local probes, metadata and migration backup
-/simulator/probe.i
+# OS metadata and local migration backup
 .DS_Store
 Thumbs.db
 /.motosync-migration-backup/
