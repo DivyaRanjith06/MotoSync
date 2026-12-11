@@ -1,5 +1,7 @@
 # F3 Android privacy
 
+For final integration, use the consolidated F1/F2/F3 patch and its instructions. This page records the F3 review and original privacy patch. [Consolidated Android integration](android_integration.md)
+
 ## Source review
 
 The integration patch targets Android commit `a5fc4f8061d8436d5c4453c756da773c848e2ba8`. The original SEC-01 audit remains pinned to `7c669ad10e2320a89c30153a9535c22bd26370d5`. The latest tree was reviewed through a separate, filtered checkout. The tracked debug APK was identified by its Git path and its contents were outside this review. [Latest Android source](https://github.com/roboticengguseratvit/motosync/tree/a5fc4f8061d8436d5c4453c756da773c848e2ba8) · [SEC-01 evidence](audit_summary.md)

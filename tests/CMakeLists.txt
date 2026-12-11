@@ -63,3 +63,14 @@ target_link_libraries(ble_device_access_test PRIVATE
     motosync_ble_device_access motosync_communication_freshness
 )
 add_test(NAME ble_device_access_test COMMAND ble_device_access_test)
+
+add_executable(security_pipeline_test unit/security_pipeline_test.cpp)
+target_link_libraries(security_pipeline_test PRIVATE
+    motosync_ble_device_access motosync_communication_freshness
+)
+add_test(NAME security_pipeline_test COMMAND security_pipeline_test)
+
+add_executable(security_benchmark EXCLUDE_FROM_ALL benchmarks/security_benchmark.cpp)
+target_link_libraries(security_benchmark PRIVATE
+    motosync_ble_device_access motosync_communication_freshness motosync_uart_record_validation
+)

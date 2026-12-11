@@ -85,4 +85,24 @@ fun main(args: Array<String>) {
         checkGenerated(trace)
     }
     checkStateAndCounters()
+    val streetCases = listOf(
+        "Main Street" to "Main Street",
+        "a".repeat(21) to "a".repeat(20),
+        ("a".repeat(18) + "\u00e9b") to ("a".repeat(18) + "\u00e9"),
+        ("a".repeat(19) + "\u00e9b") to "a".repeat(19),
+        ("a".repeat(16) + "\uD83D\uDEA6b") to ("a".repeat(16) + "\uD83D\uDEA6"),
+        ("a".repeat(17) + "\uD83D\uDEA6b") to "a".repeat(17),
+        ("a".repeat(19) + "\uD83D") to ("a".repeat(19) + "?"),
+    )
+    for ((input, expected) in streetCases) {
+        val encoded = BlePayloadValidation.encodeLegacyStreet(input)
+        check(encoded.decodeToString() == expected)
+        check(BlePayloadValidation.validate(BlePayloadKind.Street, encoded) == BlePayloadError.None)
+    }
+    check(BlePayloadValidation.isNavigationDirection(255))
+    check(!BlePayloadValidation.isNavigationDirection(-1))
+    check(!BlePayloadValidation.isNavigationDirection(256))
+    check(BlePayloadValidation.isTestBuzzCode(3))
+    check(!BlePayloadValidation.isTestBuzzCode(257))
+    println("Android legacy encoder checks: ${streetCases.size + 5}")
 }

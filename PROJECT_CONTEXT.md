@@ -21,6 +21,8 @@ The personal project and team repository have independent histories. When the in
 
 Transfer the portable security sources and needed signal interface, their tests, relevant security documentation, and narrowly scoped Android and firmware integration diffs. Apply them as file-level changes on the team base, then list the reason for each existing source change. Keep the personal history, legacy tooling and archives outside the transfer. The team base remains pending, so the transfer plan is prepared without a branch from the Android-only tip.
 
+Source-only packages, pinned Android patch instructions, and device acceptance checklists are described in the final verification report. [Transfer strategy](docs/security/security_verification.md#transfer-strategy)
+
 ## Integration inputs
 
 Obtain both firmware revisions, actual BLE stack and characteristic behaviour, UART framing and size limits, accepted field ranges, monotonic clock behaviour, freshness deadlines and physical haptic stop bounds. Host testing can use synthetic fixtures now. Final device verification also needs the Android build and backup/transfer environment. [Verification matrix](docs/security/verification_matrix.md)

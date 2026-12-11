@@ -2,6 +2,7 @@
 
 import argparse
 from pathlib import Path
+import re
 import subprocess
 import xml.etree.ElementTree as ET
 
@@ -19,6 +20,7 @@ SOURCES = {f"app/src/main/java/com/example/motosync/{name}.kt" for name in
            ("BleClusterLink", "ClusterLink", "MainActivity", "Navigation", "RideStore", "RideTracking")}
 CHANGED = SOURCES | {".gitignore", "app/src/main/res/xml/backup_rules.xml",
                      "app/src/main/res/xml/data_extraction_rules.xml"}
+CONSOLIDATED = CHANGED | {"app/build.gradle.kts", "app/src/main/java/com/example/motosync/Protocol.kt"}
 
 
 def check(condition, description):
@@ -38,15 +40,19 @@ def exclusions(node):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("android_tree", type=Path, help="Isolated Android checkout with the patch applied")
-    tree = parser.parse_args().android_tree
+    parser.add_argument("--consolidated", action="store_true", help="Verify the final F1/F2/F3 patch")
+    args = parser.parse_args()
+    tree = args.android_tree
+    patch = PATCH.with_name(f"android-security-{BASE[:7]}.patch") if args.consolidated else PATCH
+    expected = CONSOLIDATED if args.consolidated else CHANGED
     head = run_git(tree, "rev-parse", "HEAD")
     check(head.returncode == 0 and head.stdout.decode().strip() == BASE, "exact Android base")
-    check(PATCH.read_bytes().startswith(f"Base-commit: {BASE}\n".encode()), "recorded patch base")
-    check(run_git(tree, "apply", "--cached", "--check", PATCH).returncode == 0, "patch applies to original index")
-    check(run_git(tree, "apply", "--reverse", "--check", PATCH).returncode == 0, "patch matches applied files")
-    names = run_git(tree, "apply", "--numstat", PATCH)
-    check(names.returncode == 0 and {line.split("\t")[2] for line in names.stdout.decode().splitlines()} == CHANGED,
-          "only the nine intended Android files are patched")
+    check(patch.read_bytes().startswith(f"Base-commit: {BASE}\n".encode()), "recorded patch base")
+    check(run_git(tree, "apply", "--cached", "--check", patch).returncode == 0, "patch applies to original index")
+    check(run_git(tree, "apply", "--reverse", "--check", patch).returncode == 0, "patch matches applied files")
+    names = run_git(tree, "apply", "--numstat", patch)
+    check(names.returncode == 0 and {line.split("\t")[2] for line in names.stdout.decode().splitlines()} == expected,
+          f"only the {len(expected)} intended Android files are patched")
 
     src = tree / "app" / "src" / "main"
     manifest = ET.parse(src / "AndroidManifest.xml").getroot().find("application")
@@ -75,6 +81,40 @@ def main():
     apk = "app/build/outputs/apk/debug/app-debug.apk"
     check(run_git(tree, "ls-files", "--error-unmatch", apk).returncode == 0 and
           not (tree / apk).exists(), "tracked APK identified without materializing it")
+    if args.consolidated:
+        protocol_path = "app/src/main/java/com/example/motosync/Protocol.kt"
+        base_protocol = run_git(tree, "show", f"{BASE}:{protocol_path}")
+        protocol = (sources / "Protocol.kt").read_text(encoding="utf-8")
+        uuids = r'^    val [A-Z_]+: UUID = UUID\.fromString\("[0-9a-f-]+"\)$'
+        check(base_protocol.returncode == 0 and
+              len(re.findall(uuids, protocol, re.MULTILINE)) == 9 and
+              re.findall(uuids, protocol, re.MULTILINE) ==
+              re.findall(uuids, base_protocol.stdout.decode().replace("\r\n", "\n"), re.MULTILINE),
+              "existing GATT UUIDs preserved")
+        check(all(name in protocol for name in ("isNavigationDirection(direction)", "isTestBuzzCode(which)",
+                                                "encodeLegacyStreet(name)")) and
+              all("validatedNavigation(" in link and "validatedTestBuzz(" in link for link in links),
+              "typed command checks and safe UTF-8 encoding wired")
+        real = links[0]
+        check(real.index("val rejection = BlePayloadValidation.validate(kind, bytes)") <
+              real.index("if (rejection != BlePayloadError.None) return") <
+              real.index("enqueue {", real.index("val rejection = BlePayloadValidation.validate(kind, bytes)")),
+              "outbound validation gates enqueue")
+        check(all(name in real for name in ("if (g !== gatt || !connected) return",
+                                            "handleNotification(g, c.uuid, value)",
+                                            "handleNotification(g, c.uuid, v)",
+                                            "freshness.receive(connection, kind, value, SystemClock.elapsedRealtime())")),
+              "incoming telemetry tied to current GATT and gated by F2")
+        activity = (sources / "MainActivity.kt").read_text(encoding="utf-8")
+        check(real.count("        clearTelemetry()") == 2 and
+              "telemetryConnection?.let { freshness.disconnect(it) }" in real and
+              "main.postDelayed(telemetryExpiry" in real and
+              "Lifecycle.Event.ON_RESUME) ble.refreshTelemetry()" in activity,
+              "disconnect, scheduled expiry and foreground refresh wired")
+        gradle = (tree / "app" / "build.gradle.kts").read_text(encoding="utf-8")
+        check(all(name in gradle for name in ("motosyncFuelFreshnessMs", "motosyncBatteryFreshnessMs",
+                                              "buildConfig = true", "orNull ?: return 0L")),
+              "telemetry deadlines configured without deployed defaults")
 
 
 if __name__ == "__main__":

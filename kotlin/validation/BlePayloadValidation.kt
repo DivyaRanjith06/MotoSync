@@ -37,6 +37,31 @@ class BleRejectionCounters {
 }
 
 object BlePayloadValidation {
+    private const val STREET_MAX_BYTES = 20
+
+    fun isNavigationDirection(direction: Int): Boolean = direction in 0..5 || direction == 255
+
+    fun isTestBuzzCode(code: Int): Boolean = code in 1..3
+
+    /** Encode the existing street field without splitting a UTF-8 code point. */
+    fun encodeLegacyStreet(text: String): ByteArray {
+        var end = 0
+        var size = 0
+        while (end < text.length) {
+            val point = text.codePointAt(end)
+            val width = when (point) {
+                in 0..0x7f, in 0xd800..0xdfff -> 1 // UTF-8 encoder replaces an unpaired surrogate.
+                in 0x80..0x7ff -> 2
+                in 0x800..0xffff -> 3
+                else -> 4
+            }
+            if (size + width > STREET_MAX_BYTES) break
+            size += width
+            end += Character.charCount(point)
+        }
+        return text.substring(0, end).toByteArray(Charsets.UTF_8)
+    }
+
     /** Dispatch or update accepted state only on None. Fuel byte 255 means a sensor fault. */
     fun validate(
         kind: BlePayloadKind,
@@ -63,7 +88,7 @@ object BlePayloadValidation {
             BlePayloadKind.Unsupported -> return BlePayloadError.UnsupportedKind
         }
         val maxSize = when (kind) {
-            BlePayloadKind.Street -> 20
+            BlePayloadKind.Street -> STREET_MAX_BYTES
             BlePayloadKind.Fuel -> options.fuelMaxBytes
             BlePayloadKind.Battery -> options.batteryMaxBytes
             else -> minSize
@@ -73,7 +98,7 @@ object BlePayloadValidation {
 
         return when (kind) {
             BlePayloadKind.Navigation ->
-                if (unsigned(bytes[0]) in 0..5 || unsigned(bytes[0]) == 255) BlePayloadError.None
+                if (isNavigationDirection(unsigned(bytes[0]))) BlePayloadError.None
                 else BlePayloadError.InvalidEnum
             BlePayloadKind.Street ->
                 if (validStreet(bytes, options.rejectAsciiControls)) BlePayloadError.None
@@ -81,7 +106,7 @@ object BlePayloadValidation {
             BlePayloadKind.VibrationStrength ->
                 if (unsigned(bytes[0]) <= 100) BlePayloadError.None else BlePayloadError.OutOfRange
             BlePayloadKind.TestBuzz ->
-                if (unsigned(bytes[0]) in 1..3) BlePayloadError.None else BlePayloadError.InvalidEnum
+                if (isTestBuzzCode(unsigned(bytes[0]))) BlePayloadError.None else BlePayloadError.InvalidEnum
             BlePayloadKind.Trip ->
                 if (bytes[5] >= 0) BlePayloadError.None else BlePayloadError.OutOfRange
             BlePayloadKind.Fuel ->

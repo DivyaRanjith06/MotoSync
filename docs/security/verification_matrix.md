@@ -32,7 +32,7 @@ BLE fixtures are synthetic examples of the audited Android formats. UART fixture
 
 - Fresh x64 MSVC/Ninja builds passed four CTest targets in Debug and Release. Kotlin 2.2.10 with Temurin JDK 17 passed the BLE validation and freshness suites.
 - Both C++ builds and Kotlin matched all **62** shared BLE freshness events, including signal status, timestamp, decoded value, cancellation output and simulated queue state. Each C++ build also passed **12** UART freshness and isolation checks. Additional checks covered invalid deadline configuration and expiry at the signed clock limit.
-- The shared fixture uses synthetic 5, 6 and 7 ms deadlines for navigation, fuel and battery. These values exercise boundaries on the host. Device deadlines, timing adapters, and physical stop limits remain open. [Integration hooks](../../README.md#f2-freshness-and-fail-safe-hooks)
+- The shared fixture uses synthetic 5, 6 and 7 ms deadlines for navigation, fuel and battery. These values exercise boundaries on the host. Device deadlines, timing adapters, and physical stop limits remain open. [Firmware integration hooks](firmware_integration.md#minimum-changes-at-the-existing-boundaries)
 
 ## F3 host evidence
 
@@ -47,3 +47,9 @@ The Android app, Android backup/transfer, live BLE and cloud restrictions remain
 - Fresh x64 MSVC/Ninja builds passed all five CTest targets in Debug and Release. The new `ble_device_access_test` passed **65 checks per build** with simulated storage, stack evidence and F1/F2 dispatch.
 - All three existing Kotlin JVM suites passed. C++ and Kotlin matched on 2,122 legacy BLE inputs and 62 freshness events. Ten Python scanner tests and 13 static Android patch checks passed.
 - No live BLE or native bond storage was exercised. Confirm the deployed firmware backend, owner path, link security, revocation and phone compatibility before enabling F4. [Integration contract](ble_device_access.md)
+
+## Final combined and packaging evidence
+
+- `security_pipeline_test` exercises `VAL-001`, `FR-001`–`FR-003`, and `BLE-001`–`BLE-003` through F4 → F1 → F2 → simulated dispatch. All 16 checks passed in both builds. Unauthorized and malformed inputs left accepted state and deadlines unchanged. Applicable expiry, disconnect and revocation each cancelled queued remote work once.
+- Kotlin encoder and patched-protocol checks extend `VR-01`. Consolidated patch verification extends `VR-01`, `VR-05`, `VR-06`, `VR-10` and `VR-11`. F3 retained independent JVM and Python evidence for `VR-08`–`VR-11`.
+- The final report records all suites, the desktop performance results and the transfer plan. [Final verification](security_verification.md)
