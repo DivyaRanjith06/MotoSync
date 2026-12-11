@@ -100,21 +100,42 @@ def main():
               real.index("if (rejection != BlePayloadError.None) return") <
               real.index("enqueue {", real.index("val rejection = BlePayloadValidation.validate(kind, bytes)")),
               "outbound validation gates enqueue")
-        check(all(name in real for name in ("if (g !== gatt || !connected) return",
-                                            "handleNotification(g, c.uuid, value)",
-                                            "handleNotification(g, c.uuid, v)",
+        check(real.count("override fun onCharacteristicChanged(") == 2 and
+              real.count("main.post { handleNotification(g, id, value) }") == 2 and
+              all(name in real for name in ("if (g !== gatt || !connected) return",
+                                            "val value = c.value?.copyOf() ?: return",
                                             "freshness.receive(connection, kind, value, SystemClock.elapsedRealtime())")),
-              "incoming telemetry tied to current GATT and gated by F2")
+              "both notification overloads use the same F2 gate and copy the legacy mutable value")
         activity = (sources / "MainActivity.kt").read_text(encoding="utf-8")
         check(real.count("        clearTelemetry()") == 2 and
               "telemetryConnection?.let { freshness.disconnect(it) }" in real and
               "main.postDelayed(telemetryExpiry" in real and
               "Lifecycle.Event.ON_RESUME) ble.refreshTelemetry()" in activity,
               "disconnect, scheduled expiry and foreground refresh wired")
+        check(activity.count("ble.disconnect()") == 1 and
+              "onDispose { lifecycle?.removeObserver(observer) }" in activity and
+              "gps.stop()\n            ble.disconnect()" in activity,
+              "one screen-disposal disconnection and independent observer cleanup")
+        check(all(name in real for name in ("reconnectSettings.rememberStreet(bytes)",
+                                            "reconnectSettings.rememberStrength(bytes)",
+                                            "reconnectSettings.streetForReconnect()",
+                                            "reconnectSettings.strengthForReconnect()",
+                                            "if (percent !in 0..100)")) and
+              "lastStreet = name" not in real and "lastBuzz = percent" not in real and
+              "(BlePayloadValidation.validate(BlePayloadKind.Street, street) == BlePayloadError.None)" in activity,
+              "validated canonical bytes are cached and invalid street cannot update the screen deduplicator")
         gradle = (tree / "app" / "build.gradle.kts").read_text(encoding="utf-8")
         check(all(name in gradle for name in ("motosyncFuelFreshnessMs", "motosyncBatteryFreshnessMs",
-                                              "buildConfig = true", "orNull ?: return 0L")),
-              "telemetry deadlines configured without deployed defaults")
+                                              "buildConfig = true", "orNull ?: return 3_000L",
+                                              "takeIf { it > 0 }")),
+              "independent positive telemetry deadlines with provisional defaults")
+        activity_path = (sources / "MainActivity.kt").relative_to(tree).as_posix()
+        base_activity = run_git(tree, "show", f"{BASE}:{activity_path}").stdout.decode().replace("\r\n", "\n")
+        group_ride = "fun GroupRideCard("
+        check(group_ride in base_activity and group_ride in activity and
+              activity.split(group_ride, 1)[1] == base_activity.split(group_ride, 1)[1] and
+              "GroupRideCard(recorder, rides, riderName)" in activity,
+              "group-ride UI and Firestore synchronization remain unchanged")
 
 
 if __name__ == "__main__":

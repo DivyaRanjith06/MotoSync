@@ -1,4 +1,4 @@
-#include "core/cluster_security/communication_freshness.h"
+#include "communication_freshness.h"
 
 #include <limits>
 #include <utility>

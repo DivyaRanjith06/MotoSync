@@ -1,4 +1,4 @@
-#include "core/cluster_security/ble_payload_validation.h"
+#include "ble_payload_validation.h"
 
 #include <limits>
 

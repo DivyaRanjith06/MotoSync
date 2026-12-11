@@ -16,6 +16,8 @@ Both ZIPs rebuilt byte-for-byte and passed the artifact scan. The extracted firm
 
 ## Desktop benchmark
 
+The measurements below belong to the published pre-integration baseline. UART parser performance and object sizes for the repository-specific corrections need a new benchmark before reuse. [Correction evidence](verification_matrix.md#pinned-integration-corrections)
+
 Measured on Windows x64 build 26300, Intel Core i7-1255U with 12 logical processors visible to the process, MSVC 19.52.37032.0 and Ninja Release. The harness batches calls on one thread under `std::chrono::steady_clock`. Each operation had a warmup of 5% of one trial followed by five timed trials. The results include loop and checksum accumulation overhead and exclude I/O, BLE, storage and logging. F2 polling reports steady-state cost. A single expiry was processed in warmup.
 
 | Operation | Iterations per trial | Median ns/op | Min–max ns/op |
@@ -38,7 +40,7 @@ Measured on Windows x64 build 26300, Intel Core i7-1255U with 12 logical process
 
 These are desktop ABI sizes and timings. Object sizes exclude external storage, call-stack usage, and the BLE stack. The Kotlin diagnostics keep at most eight metadata events and two saturating counters. JVM heap use and ESP32 execution were not measured.
 
-After configuring Release with the [firmware test instructions](firmware_integration.md#host-checks), reproduce the measurements with:
+After configuring Release at the published baseline, reproduce the historical measurements with:
 
 ~~~powershell
 cmake --build build/security-final-Release --target security_benchmark
@@ -49,10 +51,10 @@ Run the [Android host instructions](android_integration.md#host-checks) with the
 
 ## Transfer strategy
 
-Generate the two source ZIPs with `python -B tools/package_security.py --out build/security-delivery`. Each contains an explicit file set and a SHA-256 manifest. Build outputs, archived work, locally installed tools, credentials, and unrelated app sources stay outside both packages.
+Generate the two corrected source ZIPs with `python -B tools/package_security.py --out build/security-compatibility-delivery`. Each contains an exact source allowlist and a SHA-256 manifest. Build outputs, archived work, locally installed tools, credentials, and unrelated app sources stay outside both packages.
 
 1. Identify the authorized integrated team commit containing the actual Android and firmware endpoints. In that checkout, create `security-features` from the verified team SHA using `git switch -c security-features <verified-team-sha>` when authorized.
-2. Transfer the package files needed by the team tree. Apply the consolidated Android patch to its recorded base. For a newer integrated revision, use the pinned patch as the reviewed delta and port only the relevant hunks after checking the actual call sites. Copy the firmware core and implement the adapters against the existing stack and application boundaries.
+2. Transfer the package files needed by the team tree. Apply the consolidated Android patch and the two firmware patches to their recorded bases. For a newer integrated revision, re-review the affected call sites and port the relevant changes. Prepare the independent Arduino sketch layouts and confirm target configuration.
 3. Run the independent tests, inspect the team branch diff, and record the device acceptance and credential-owner evidence. Submit from the team history or its fork when publication is approved. The personal repository remains the source for the portable modules and verification material.
 
-The device checklists in the [firmware guide](firmware_integration.md#hardware-acceptance-checklist) and [Android guide](android_integration.md#device-and-release-acceptance-checklist) are release gates. Tie results to specific firmware revisions, toolchain, Android build and device configurations before claiming integrated operation.
+Tie the release checklist results to the firmware revisions, toolchain, Android build and device configurations. [Firmware checklist](firmware_integration.md#host-and-target-acceptance) · [Android checklist](android_integration.md#device-and-release-acceptance-checklist)

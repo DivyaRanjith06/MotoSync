@@ -2,7 +2,7 @@
 #define MOTOSYNC_CORE_CLUSTER_SECURITY_COMMUNICATION_FRESHNESS_H
 
 #include "ble_payload_validation.h"
-#include "core/interfaces/signal.h"
+#include "../interfaces/signal.h"
 #include "uart_record_validation.h"
 
 #include <optional>

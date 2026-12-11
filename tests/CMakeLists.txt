@@ -25,6 +25,9 @@ target_link_libraries(ble_payload_validation_test PRIVATE motosync_ble_payload_v
 add_test(NAME ble_payload_validation_test COMMAND ble_payload_validation_test
     "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/ble_payloads.tsv"
     "${CMAKE_CURRENT_BINARY_DIR}/ble-decisions.txt")
+add_test(NAME pinned_ble_payload_validation_test COMMAND ble_payload_validation_test
+    "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/pinned_ble_payloads.tsv"
+    "${CMAKE_CURRENT_BINARY_DIR}/pinned-ble-decisions.txt")
 
 add_library(motosync_uart_record_validation STATIC
     ../core/cluster_security/uart_record_validation.cpp
@@ -39,6 +42,7 @@ add_test(NAME uart_record_validation_test COMMAND uart_record_validation_test)
 
 add_library(motosync_communication_freshness STATIC
     ../core/cluster_security/communication_freshness.cpp
+    ../core/cluster_security/firmware_bridge.cpp
 )
 target_link_libraries(motosync_communication_freshness PUBLIC motosync_ble_payload_validation)
 set_target_properties(motosync_communication_freshness PROPERTIES CXX_EXTENSIONS NO)
@@ -69,6 +73,12 @@ target_link_libraries(security_pipeline_test PRIVATE
     motosync_ble_device_access motosync_communication_freshness
 )
 add_test(NAME security_pipeline_test COMMAND security_pipeline_test)
+
+add_executable(firmware_bridge_test unit/firmware_bridge_test.cpp)
+target_link_libraries(firmware_bridge_test PRIVATE
+    motosync_communication_freshness motosync_uart_record_validation
+)
+add_test(NAME firmware_bridge_test COMMAND firmware_bridge_test)
 
 add_executable(security_benchmark EXCLUDE_FROM_ALL benchmarks/security_benchmark.cpp)
 target_link_libraries(security_benchmark PRIVATE

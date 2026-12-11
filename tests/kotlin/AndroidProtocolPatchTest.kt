@@ -12,5 +12,20 @@ fun main() {
     check(Protocol.validatedTestBuzz(257) == null)
     check(Protocol.encodeStreet("a".repeat(19) + "\u00e9").decodeToString() == "a".repeat(19))
     check(Protocol.encodeTrip(1, 256).contentEquals(byteArrayOf(1, 0, 0, 1, 0, 0)))
-    println("Applied Android protocol JVM checks: 8")
+    val cache = ReconnectSettings()
+    val street = Protocol.encodeStreet("Main, West")
+    check(cache.streetForReconnect() == null && cache.strengthForReconnect() == null)
+    check(cache.rememberStreet(street) == BlePayloadError.None)
+    street[0] = 0
+    check(cache.rememberStreet(street) == BlePayloadError.InvalidText)
+    check(cache.streetForReconnect()?.decodeToString() == "Main, West")
+    cache.streetForReconnect()!![0] = 0
+    check(cache.streetForReconnect()?.decodeToString() == "Main, West")
+    check(cache.rememberStreet(byteArrayOf()) == BlePayloadError.None && cache.streetForReconnect()?.isEmpty() == true)
+    cache.clearStreet()
+    check(cache.streetForReconnect() == null)
+    check(cache.rememberStrength(byteArrayOf(75)) == BlePayloadError.None)
+    check(cache.rememberStrength(byteArrayOf(101)) == BlePayloadError.OutOfRange)
+    check(cache.strengthForReconnect()?.single() == 75.toByte())
+    println("Applied Android protocol and reconnect-cache JVM checks: 18")
 }

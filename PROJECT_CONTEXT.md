@@ -7,11 +7,11 @@ MotoSync is a supplementary motorcycle instrument prototype with an Android navi
 | Boundary | Existing contract | Minimal security hook |
 | --- | --- | --- |
 | Android ↔ cluster BLE | Existing characteristics carry navigation, street, trip, vibration strength, test buzz, fuel and battery records. The audited Android source is pinned in SEC-01. | Gate protected GATT operations on the current authenticated, encrypted bond and the two-phone enrollment registry. Validate the payload before dispatch, track freshness, and keep diagnostics redacted. |
-| Controller ↔ controller UART | Supplied configuration is 115200 baud, 8N1, nominal 500 ms updates. The supplied `DATA` record contains 17 fields after its prefix. | Confirm actual delimiters and bounds. Assemble bounded records, validate before publishing, and resynchronize after overflow. |
-| Vehicle state → display and haptics | Arduino_GFX and the existing actuator layer consume vehicle and guidance state. Firmware source is unavailable in the inspected branches. | Expose validity changes and cancellation through existing interfaces. Keep wireless input outside the write authority for vehicle measurements. |
+| Controller ↔ controller UART | Pinned firmware sends DATA and APP at 115200 baud, 8N1 and nominally 500 ms. APP also sends on changes. | Validate the two records and expire them independently. APP heartbeats convey bridge liveness and do not refresh BLE navigation at the source. |
+| Vehicle state → display and haptics | The pinned ESP32 handles sensors, BLE and optional buzz outputs. The ESP32-S3 renders the 800 × 480 Arduino_GFX dashboard. | Apply the firmware patches to gate existing publication and cancellation hooks. Keep wireless input outside the write authority for vehicle measurements. |
 | Android state → storage, diagnostics and releases | Ride history has two stores in the audited revision. The APK and diagnostics have documented exposure concerns. | Use one authoritative ride store, verify deletion and backup exclusions, redact BLE diagnostics, and gate artifact publication. |
 
-Supplied UART record: `DATA,ax,ay,az,gx,gy,gz,temp,lux,lat,lon,speed,gpsFix,sound,fuelRaw,fuelPercent,mpuOK,lightOK`. The reported update cadence is context for integration testing. Expiry and cancellation deadlines require separate evidence. [Audit summary](docs/security/audit_summary.md)
+The verified source layouts are `DATA,ax,ay,az,gx,gy,gz,temp,lux,lat,lon,speed,gpsFix,sound,fuelRaw,fuelPercent,mpuOK,lightOK` and `APP,ble,dir,dist,eta,remain,buzz,range,street`. Deployment expiry and cancellation deadlines still require device evidence. [Pinned firmware guide](docs/security/firmware_integration.md)
 
 ## Integration and branch preparation
 
@@ -25,6 +25,6 @@ Source-only packages, pinned Android patch instructions, and device acceptance c
 
 ## Integration inputs
 
-Obtain both firmware revisions, actual BLE stack and characteristic behaviour, UART framing and size limits, accepted field ranges, monotonic clock behaviour, freshness deadlines and physical haptic stop bounds. Host testing can use synthetic fixtures now. Final device verification also needs the Android build and backup/transfer environment. [Verification matrix](docs/security/verification_matrix.md)
+Confirm the exact build profiles and Arduino/BLE backend for the pinned firmware, then measure live UART and BLE cadence, clock behaviour and physical haptic stopping. Final verification also needs the Android build and backup/transfer environment, and a product decision for legacy-only ride history. [Verification matrix](docs/security/verification_matrix.md)
 
 F4 needs the exact Arduino BLE backend and version, a verified owner enrollment and management path, a way to authenticate pairing on both ends, and native bond restoration and removal evidence. Confirm current link status and stable bond identity across privacy addresses and reboot before enabling protected GATT operations. [Device access integration](docs/security/ble_device_access.md)

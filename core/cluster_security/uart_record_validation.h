@@ -17,6 +17,16 @@ struct UartVehicleRecord {
     bool mpu_ok, light_ok;
 };
 
+struct UartAppRecord {
+    bool ble_connected;
+    std::uint8_t direction;
+    std::uint16_t distance, eta;
+    std::uint32_t remaining;
+    std::uint8_t buzz;
+    std::uint16_t range;
+    std::array<char, 21> street;
+};
+
 struct NumericRange {
     double minimum;
     double maximum;
@@ -34,6 +44,12 @@ struct UartValidationConfig {
     // Includes a CR if present, excludes the delimiter.
     std::size_t max_record_bytes = buffer_capacity;
     bool allow_cr_before_lf = false;
+    bool require_integer_percent = false;
+    bool require_float_measurements = false;
+    // Zero disables APP. Nonzero caps the APP body, excluding CR and LF.
+    std::size_t max_app_body_bytes = 0;
+    // Pinned ESP32 sender: 219 DATA bytes, 119 APP bytes, optional terminal CR.
+    [[nodiscard]] static UartValidationConfig esp32_bridge() noexcept;
     std::optional<NumericRange> acceleration, gyroscope, temperature, lux, speed;
 };
 
@@ -41,6 +57,7 @@ struct UartValidationResult {
     // None with no record means that no complete record or rejection occurred.
     ValidationError error = ValidationError::None;
     std::optional<UartVehicleRecord> record;
+    std::optional<UartAppRecord> app;
 };
 
 class UartRecordValidator {

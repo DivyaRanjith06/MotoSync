@@ -1,0 +1,2 @@
+# Keep patch headers and hunk bytes as generated, including the S3 source CRLF.
+*.patch -text

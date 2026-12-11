@@ -4,12 +4,20 @@ Use the single consolidated F1/F2/F3 patch on Android commit `a5fc4f8061d8436d5c
 
 | Paths | Changes |
 | --- | --- |
-| `Protocol.kt`, `BleClusterLink.kt`, `ClusterLink.kt` | Check typed navigation and buzz codes before byte conversion. Encode street text at a complete UTF-8 boundary. Gate outgoing writes with F1. Gate incoming telemetry with F2, including F1 validation, and use the current GATT instance. Keep diagnostics byte-free in the real and demo paths. |
-| `BleClusterLink.kt`, `MainActivity.kt`, `app/build.gradle.kts` | Invalidate on disconnect, poll at the next telemetry deadline, recheck elapsed time on foreground resume, and retire the link when its screen owner is disposed. Build-time properties set separate telemetry deadlines. |
-| `RideStore.kt`, `RideTracking.kt`, `MainActivity.kt`, backup XML rules | Keep the private JSON history authoritative, retire the duplicate preferences data, commit deletes atomically, and exclude history and temporary copies from backup and transfer. Legacy-only data is not imported because it may contain previously deleted rides. Local deletion leaves data already shared with Firestore outside its scope. |
+| `Protocol.kt`, `BleClusterLink.kt`, `ClusterLink.kt` | Check typed commands before narrowing and encode complete UTF-8 street text. Update reconnect bytes only after validation, including explicit empty street clears and clearing the street cache on navigation stop. Both notification callback overloads enter the same F2 gate on the main thread. The legacy overload copies the mutable characteristic value. |
+| `BleClusterLink.kt`, `MainActivity.kt`, `app/build.gradle.kts` | Separate positive fuel and battery deadlines. Invalidate on disconnect, poll at the next expiry and recheck elapsed time on foreground resume. The observer only unregisters itself, leaving disconnection with the existing screen disposal effect. |
+| `RideStore.kt`, `RideTracking.kt`, `MainActivity.kt`, backup XML rules | Keep the private JSON history authoritative, retire the duplicate preferences data, commit deletes atomically, and exclude history and temporary copies from backup and transfer. The upgrade policy remains an explicit product release gate. |
 | `Navigation.kt`, `.gitignore` | Redact provider failure text and exclude future APK/AAB artifacts. Remove the formerly tracked APK from the index separately. |
 
-UUIDs, payload fields, navigation algorithms, dashboard and group-ride synchronization remain unchanged. F4 uses the firmware policy and native Android pairing. Add an Android bonding-flow change only if authorized device verification demonstrates that the existing flow cannot proceed with authenticated GATT.
+UUIDs, payload fields, navigation algorithms, dashboard and Firestore group-ride synchronization remain unchanged. The group-ride fallback still reads the latest available local ride summary. F4 deployment remains blocked. The original app discovers services and attempts CCCD writes immediately, and its callback advances the queue without a bond-completion or security-error retry path. Verify the OS pairing and retry behaviour on the selected phones before preparing a conditional native bonding patch. [F4 decision](ble_device_access.md#pinned-firmware-feasibility)
+
+## Ride-history upgrade decision
+
+The pinned source writes duplicate records to private JSON and the shared preference entry `saved_rides`. Deletion updates JSON only. Neither store records tombstones or per-record migration provenance. A preferences-only ride could be legitimate, evicted, unsaved in JSON, or previously deleted. An older duplicate may also retain a more detailed track. Copying preferences-only rows can restore deleted rides.
+
+The candidate keeps the privacy-first policy. It uses JSON as authoritative and removes the legacy entry, which can drop legitimate preferences-only rides and any track detail available only there. Invalid JSON can leave the history unavailable instead of loading a partial list. The team must approve and communicate those consequences before enabling upgrade in a release. A supported alternative is an upgrade after validated deletion provenance becomes available. For an environment with unclear history, defer installing the candidate. A wholesale merge or export of the legacy list could disclose or restore deleted records. Existing cloud records and prior backups have separate retention.
+
+The backup exclusion is already scoped to two ride-history files and the specific legacy preference file plus its backup copy. Android excludes a preference file as a unit, so it also excludes unrelated settings and device ID in that same file. Narrowing it to the legacy entry requires changing storage or implementing backup filtering. Keep the whole-file exclusions for the supported upgrade paths. [Legacy stores and backup](android_privacy.md) · [Android backup rules](https://developer.android.com/identity/data/autobackup)
 
 ## Apply on the integration branch
 
@@ -26,12 +34,12 @@ git -C $android apply $patch
 if ($LASTEXITCODE -ne 0) { throw 'Patch application failed' }
 $destination = Join-Path $android app/src/main/java/motosync/security
 New-Item -ItemType Directory -Force -Path $destination | Out-Null
-Copy-Item -LiteralPath kotlin/validation/BlePayloadValidation.kt,kotlin/freshness/CommunicationFreshness.kt,kotlin/privacy/BleDiagnostics.kt,kotlin/privacy/RideHistory.kt -Destination $destination
+Copy-Item -LiteralPath kotlin/validation/BlePayloadValidation.kt,kotlin/validation/ReconnectSettings.kt,kotlin/freshness/CommunicationFreshness.kt,kotlin/privacy/BleDiagnostics.kt,kotlin/privacy/RideHistory.kt -Destination $destination
 git -C $android rm --cached -- app/build/outputs/apk/debug/app-debug.apk
 if ($LASTEXITCODE -ne 0) { throw 'Tracked APK removal failed' }
 ~~~
 
-Set positive millisecond Gradle properties `motosyncFuelFreshnessMs` and `motosyncBatteryFreshnessMs` to approved values from the actual update cadence and device behaviour. With either property absent, the adapter leaves real BLE telemetry unavailable. Demo behaviour and outgoing commands remain available. For Android builds use the pinned project's Gradle 9.6.0 wrapper, AGP 9.5.2, Kotlin 2.2.10, daemon JDK 25 and compile/target SDK 37, with minSdk 26. Use an authorized build environment for the project's existing SDK and Firebase configuration.
+Gradle properties `motosyncFuelFreshnessMs` and `motosyncBatteryFreshnessMs` each default to 3,000 ms for integration testing. Explicit overrides must be positive integer milliseconds. Approve deployment values using measured cadence and device behaviour. The pinned project declares Gradle 9.6.0, AGP 9.5.2, Kotlin 2.2.10, daemon JDK 25 and compile/target SDK 37, with minSdk 26. Use the authorized Android SDK and existing Firebase setup. Check Android 26–30 Bluetooth permissions in the merged manifest, as well as both Android notification API paths.
 
 ## Host checks
 
@@ -58,6 +66,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Kotlin host compilation failed' }
 $classpath = "$out/security-tests.jar;$stdlib"
 & $java -cp $classpath motosync.security.BlePayloadValidationTestKt tests/fixtures/ble_payloads.tsv "$out/ble-decisions.txt"
 if ($LASTEXITCODE -ne 0) { throw 'Validation tests failed' }
+& $java -cp $classpath motosync.security.BlePayloadValidationTestKt tests/fixtures/pinned_ble_payloads.tsv "$out/pinned-ble-decisions.txt"
+if ($LASTEXITCODE -ne 0) { throw 'Pinned BLE tests failed' }
 & $java -cp $classpath motosync.security.CommunicationFreshnessTestKt tests/fixtures/ble_freshness.tsv "$out/freshness-decisions.txt"
 if ($LASTEXITCODE -ne 0) { throw 'Freshness tests failed' }
 & $java -cp $classpath motosync.security.AndroidPrivacyTestKt $out
@@ -70,7 +80,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Patched protocol tests failed' }
 
 - [ ] Build with the pinned Android toolchain. Verify native pairing and protected GATT resumption with the supported phones and deployed firmware.
 - [ ] Check valid navigation and haptics, street truncation, fresh telemetry, malformed and retired notifications, disconnect, expiry with no traffic, and foreground resume after sleep.
-- [ ] Verify app upgrade with duplicate history, single and all-record deletion across restart, and backup and device transfer exclusions. Shared preferences backup policy applies at file granularity.
+- [ ] Obtain the product decision for legacy-only rides before deploying to upgraded installs. Verify duplicate cleanup, corrupted JSON behaviour, single and all-record deletion across restart, and backup and device-transfer exclusions. Verify the group-ride fallback when no authoritative ride is available.
 - [ ] Check real and demo diagnostics on device and verify that provider failures and BLE logs do not show private content.
 - [ ] Obtain owner evidence for review, rotation or revocation of prior exposure and applicable restrictions. Scan the approved Git index and the exact artifact before distribution. Run `python tools/scan_release.py --repo <android-checkout> --artifact <apk-or-aab>`. Use a private approved-key hash list only after owner review. Firebase client configuration is handled separately from confidential tokens.
 
