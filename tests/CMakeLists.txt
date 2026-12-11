@@ -22,4 +22,17 @@ set_target_properties(motosync_ble_payload_validation PROPERTIES CXX_EXTENSIONS 
 
 add_executable(ble_payload_validation_test unit/ble_payload_validation_test.cpp)
 target_link_libraries(ble_payload_validation_test PRIVATE motosync_ble_payload_validation)
-add_test(NAME ble_payload_validation_test COMMAND ble_payload_validation_test)
+add_test(NAME ble_payload_validation_test COMMAND ble_payload_validation_test
+    "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/ble_payloads.tsv"
+    "${CMAKE_CURRENT_BINARY_DIR}/ble-decisions.txt")
+
+add_library(motosync_uart_record_validation STATIC
+    ../core/cluster_security/uart_record_validation.cpp
+)
+target_include_directories(motosync_uart_record_validation PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_compile_features(motosync_uart_record_validation PUBLIC cxx_std_17)
+set_target_properties(motosync_uart_record_validation PROPERTIES CXX_EXTENSIONS NO)
+
+add_executable(uart_record_validation_test unit/uart_record_validation_test.cpp)
+target_link_libraries(uart_record_validation_test PRIVATE motosync_uart_record_validation)
+add_test(NAME uart_record_validation_test COMMAND uart_record_validation_test)

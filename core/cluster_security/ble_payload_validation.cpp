@@ -17,8 +17,8 @@ constexpr PayloadShape shapes[] = {
     {BlePayloadKind::VibrationStrength, 1, 1},
     {BlePayloadKind::TestBuzz, 1, 1},
     {BlePayloadKind::Trip, 6, 6},
-    {BlePayloadKind::Fuel, 3, 3},
-    {BlePayloadKind::Battery, 2, 2},
+    {BlePayloadKind::Fuel, 3, std::numeric_limits<std::size_t>::max()},
+    {BlePayloadKind::Battery, 2, std::numeric_limits<std::size_t>::max()},
 };
 
 std::uint32_t read_u32_le(const std::uint8_t* bytes) noexcept
@@ -30,13 +30,13 @@ std::uint32_t read_u32_le(const std::uint8_t* bytes) noexcept
     return value;
 }
 
-bool valid_street(const std::uint8_t* data, std::size_t size) noexcept
+bool valid_street(const std::uint8_t* data, std::size_t size, bool reject_ascii_controls) noexcept
 {
     std::size_t i = 0;
     while (i < size) {
         const auto first = data[i++];
         if (first < 0x80) {
-            if (first < 0x20 || first == 0x7f) return false;
+            if (reject_ascii_controls && (first < 0x20 || first == 0x7f)) return false;
             continue;
         }
 
@@ -71,10 +71,8 @@ bool valid_street(const std::uint8_t* data, std::size_t size) noexcept
     return true;
 }
 
-} // namespace
-
-BlePayloadError validate_ble_payload(BlePayloadKind kind, const std::uint8_t* data,
-                                     std::size_t size) noexcept
+BlePayloadError check_payload(BlePayloadKind kind, const std::uint8_t* data,
+                              std::size_t size, BleValidationOptions options) noexcept
 {
     const PayloadShape* shape = nullptr;
     for (const auto& entry : shapes) {
@@ -84,7 +82,11 @@ BlePayloadError validate_ble_payload(BlePayloadKind kind, const std::uint8_t* da
         }
     }
     if (shape == nullptr) return BlePayloadError::UnsupportedKind;
-    if (size < shape->min_size || size > shape->max_size || (data == nullptr && size != 0)) {
+    auto max_size = shape->max_size;
+    if (kind == BlePayloadKind::Fuel) max_size = options.fuel_max_bytes;
+    if (kind == BlePayloadKind::Battery) max_size = options.battery_max_bytes;
+    if (max_size < shape->min_size) return BlePayloadError::InvalidConfiguration;
+    if (size < shape->min_size || size > max_size || (data == nullptr && size != 0)) {
         return BlePayloadError::InvalidLength;
     }
 
@@ -92,7 +94,8 @@ BlePayloadError validate_ble_payload(BlePayloadKind kind, const std::uint8_t* da
         case BlePayloadKind::Navigation:
             return data[0] <= 5 || data[0] == 255 ? BlePayloadError::None : BlePayloadError::InvalidEnum;
         case BlePayloadKind::Street:
-            return valid_street(data, size) ? BlePayloadError::None : BlePayloadError::InvalidText;
+            return valid_street(data, size, options.reject_ascii_controls)
+                ? BlePayloadError::None : BlePayloadError::InvalidText;
         case BlePayloadKind::VibrationStrength:
             return data[0] <= 100 ? BlePayloadError::None : BlePayloadError::OutOfRange;
         case BlePayloadKind::TestBuzz:
@@ -104,8 +107,20 @@ BlePayloadError validate_ble_payload(BlePayloadKind kind, const std::uint8_t* da
             return data[0] <= 100 || data[0] == 255 ? BlePayloadError::None : BlePayloadError::OutOfRange;
         case BlePayloadKind::Battery:
             return BlePayloadError::None;
+        case BlePayloadKind::Unsupported:
+            return BlePayloadError::UnsupportedKind;
     }
     return BlePayloadError::UnsupportedKind;
+}
+
+} // namespace
+
+BlePayloadError validate_ble_payload(BlePayloadKind kind, const std::uint8_t* data, std::size_t size,
+                                     BleValidationOptions options, RejectionCounters* counters) noexcept
+{
+    const auto error = check_payload(kind, data, size, options);
+    if (counters != nullptr) counters->record(error);
+    return error;
 }
 
 } // namespace motosync

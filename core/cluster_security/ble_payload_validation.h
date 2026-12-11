@@ -1,8 +1,7 @@
 #ifndef MOTOSYNC_CORE_CLUSTER_SECURITY_BLE_PAYLOAD_VALIDATION_H
 #define MOTOSYNC_CORE_CLUSTER_SECURITY_BLE_PAYLOAD_VALIDATION_H
 
-#include <cstddef>
-#include <cstdint>
+#include "validation_result.h"
 
 namespace motosync {
 
@@ -15,22 +14,24 @@ enum class BlePayloadKind {
     Trip,
     Fuel,
     Battery,
+    Unsupported,
 };
 
-enum class BlePayloadError {
-    None,
-    InvalidLength,
-    InvalidEnum,
-    OutOfRange,
-    InvalidText,
-    UnsupportedKind,
+using BlePayloadError = ValidationError;
+
+struct BleValidationOptions {
+    // The audited Android decoders accept trailing bytes. Set receiver caps only
+    // when the transport or firmware contract establishes them.
+    std::size_t fuel_max_bytes = std::numeric_limits<std::size_t>::max();
+    std::size_t battery_max_bytes = std::numeric_limits<std::size_t>::max();
+    bool reject_ascii_controls = true;
 };
 
-// Checks the audited Android payload shapes. Confirm firmware byte counts before
-// connecting this check to live GATT callbacks. The caller supplies vehicle-specific
-// bounds and handles the fuel fault sentinel before presenting range as current.
+// Validates the existing payload only. Dispatch/update state only on None.
+// Treat fuel percentage 255 as a sensor fault before using the range field.
 [[nodiscard]] BlePayloadError validate_ble_payload(BlePayloadKind kind, const std::uint8_t* data,
-                                                   std::size_t size) noexcept;
+                                                   std::size_t size, BleValidationOptions options = {},
+                                                   RejectionCounters* counters = nullptr) noexcept;
 
 } // namespace motosync
 

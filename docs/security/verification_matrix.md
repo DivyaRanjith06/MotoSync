@@ -4,10 +4,10 @@ Run the standalone host suite in Debug and Release from a C++17 developer shell.
 
 | Test | Threat → requirement | Host or release check | Remaining integration evidence |
 | --- | --- | --- | --- |
-| VR-01 | R1 → VAL-001 | `ble_payload_validation_test` checks seven payload kinds, exact candidate lengths, enum and numeric bounds, malformed UTF-8 and the legacy fuel fault marker. | Compare captures or firmware encoders with expected lengths and verify no invalid packet updates real state. |
-| VR-02 | R2 → VAL-002 | Feed valid, malformed, partial and overlong synthetic UART records. Assert resynchronization and no partial updates. | Inspect actual framing and accepted fields on both controllers. |
-| VR-03 | R3 → VAL-003 | Exceed the approved queue and buffer budgets with synthetic load and assert bounded processing and recovery. | Confirm target memory and timing limits. |
-| VR-04 | R1, R2, R3 → VAL-004 | Count one documented outcome per rejected event. Confirm redaction, counter overflow behaviour and bounded diagnostic output. | Confirm live adapter rejection counts and diagnostics. |
+| VR-01 | R1 → VAL-001 | C++ and Kotlin tests pass shared approved-format fixtures and compare decisions on deterministic inputs. Tests cover both telemetry length policies, unknown kinds, malformed UTF-8 and fuel fault. Fake receivers preserve accepted navigation on rejection. | Verify UUID mapping, firmware lengths and live state gating. |
+| VR-02 | R2 → VAL-002 | C++ tests pass valid, malformed, partial and overlong synthetic UART records with recovery and no partial updates. | Verify actual framing, encoding, domains and accepted fields on both controllers. |
+| VR-03 | R3 → VAL-003 | Tests exercise exact and exceeded UART buffer limits and demonstrate recovery. BLE work is limited to the known payload fields and at most 20 street bytes. | Verify live queue budgets, receive-loop limits, target memory and timing. |
+| VR-04 | R1, R2, R3 → VAL-004 | Host tests verify redacted reason counts, one increment per rejection and saturation at 65,535. Validators produce no raw diagnostic output. | Verify live diagnostic summaries and adapter rejection counts. |
 | VR-05 | R4 → FR-001 | `signal_test` checks default availability, timestamps and status predicate. Add fake-clock samples at, before and after each expiry. | Confirm approved expiry deadlines and real clock behaviour. |
 | VR-06 | R4 → FR-002 | Compare current values and accepted timestamps after malformed, rejected and retired-connection events. | Exercise reconnect and late callbacks with the team adapter. |
 | VR-07 | R4 → FR-003 | Trigger loss and expiry while the virtual actuator is pending or active. Check invalidation, cancellation requests and no retired output. | Measure actual motor stopping and cancellation on authorized hardware. |
@@ -16,8 +16,11 @@ Run the standalone host suite in Debug and Release from a C++17 developer shell.
 | VR-10 | R6 → PRIV-003 | Test synthetic migration, deletion, restart and storage failure. | Verify backup and transfer exclusions on an authorized Android environment. |
 | VR-11 | R7 → PRIV-004 | Capture diagnostic output with synthetic sensitive markers and require bounded, redacted summaries. | Inspect Android debug and release diagnostic paths. |
 
-## Rebaseline evidence
+## F1 host evidence
 
-Fresh x64 MSVC/Ninja builds completed in Debug and Release. Both configurations passed `signal_test` and `ble_payload_validation_test` (2/2 each). The active targets use the C++ standard library and platform runtime.
+Fresh x64 MSVC/Ninja builds completed in Debug and Release. Both passed `signal_test`, `ble_payload_validation_test` and `uart_record_validation_test` (3/3 each). Kotlin 2.2.10 with Temurin JDK 17 passed the standalone tests.
 
-The retained signal and BLE payload tests are host-side foundations. UART, freshness, Android privacy, and live hardware checks remain pending. Test fixtures synthesize payloads from the audited Android formats. They do not validate the unavailable firmware.
+- Both C++ configurations and Kotlin agreed on all 74 shared fixtures and 2,048 generated BLE payloads. Each rejected 1,845 of the generated payloads. Additional checks exercised state gating and counter saturation.
+- Each C++ UART run passed 59 named checks, plus 512 deterministic malformed records and 512 following recovery records. Additional repeated input drove rejection counters to saturation.
+
+BLE fixtures are synthetic examples of the audited Android formats. UART fixtures use the supplied layout and synthetic integration settings. ESP32 and Android adapter checks, freshness, and Android privacy remain pending. [Packet validation and integration](packet_validation.md)
