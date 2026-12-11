@@ -2,7 +2,7 @@
 
 ## Scope and permissions
 
-- Work exclusively on F1 packet and command validation, F2 freshness and fail-safe handling, and F3 Android sensitive-data protection. Implement only the explicitly assigned task and stop when complete.
+- Work exclusively on F1 packet and command validation, F2 freshness and fail-safe handling, F3 Android sensitive-data protection, and F4 restricted BLE device access. Implement only the explicitly assigned task and stop when complete.
 - Preserve existing application and firmware functionality, the Android UI, Arduino_GFX dashboard, and navigation and routing algorithms.
 - Preserve BLE UUIDs, BLE payload formats, UART formats, and the existing communication architecture. Keep discontinued custom authentication, key derivation and application-layer replay work outside the active build.
 - Prefer terminal commands and direct file operations. Get explicit approval before using graphical computer control or installing or updating software.
@@ -12,6 +12,7 @@
 ## Design and verification
 
 - Keep security policy in independent modules behind minimal integration hooks. Modify team source only when enforcement requires it, and document the reason for each change.
+- Check current native BLE link security and owner-approved bond enrollment before protected operations. Keep enrollment and revocation on a trusted owner path and fail closed when the stack or persistent registry cannot supply reliable evidence.
 - Implement assigned security changes directly. Avoid intermediate teammate dependencies by using synthetic fixtures and host tests. Reserve actual hardware verification for final integration.
 - Use caller-supplied monotonic time for freshness. Update accepted readings and timestamps only after validation. Keep wireless commands outside the write authority for vehicle measurements.
 - Confirm existing hardware and protocol contracts before enabling live enforcement. Label synthetic values and keep unresolved limits explicit. Keep dependencies and implementation scope minimal.

@@ -50,3 +50,16 @@ target_link_libraries(communication_freshness_test PRIVATE
 add_test(NAME communication_freshness_test COMMAND communication_freshness_test
     "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/ble_freshness.tsv"
     "${CMAKE_CURRENT_BINARY_DIR}/freshness-decisions.txt")
+
+add_library(motosync_ble_device_access STATIC
+    ../core/cluster_security/ble_device_access.cpp
+)
+target_include_directories(motosync_ble_device_access PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_compile_features(motosync_ble_device_access PUBLIC cxx_std_17)
+set_target_properties(motosync_ble_device_access PROPERTIES CXX_EXTENSIONS NO)
+
+add_executable(ble_device_access_test unit/ble_device_access_test.cpp)
+target_link_libraries(ble_device_access_test PRIVATE
+    motosync_ble_device_access motosync_communication_freshness
+)
+add_test(NAME ble_device_access_test COMMAND ble_device_access_test)

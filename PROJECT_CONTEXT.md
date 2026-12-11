@@ -1,12 +1,12 @@
 # MotoSync security project context
 
-MotoSync is a supplementary motorcycle instrument prototype with an Android navigation app, Arduino firmware on ESP32 and ESP32-S3, and an Arduino_GFX dashboard. The active contribution covers only legacy message validation, communication freshness and fail-safe handling, and Android sensitive-data protection. [Security requirements](docs/security/security_requirements.md)
+MotoSync is a supplementary motorcycle instrument prototype with an Android navigation app, Arduino firmware on ESP32 and ESP32-S3, and an Arduino_GFX dashboard. The active contribution covers legacy message validation, communication freshness and fail-safe handling, Android sensitive-data protection, and restricted BLE device access. [Security requirements](docs/security/security_requirements.md)
 
 ## Existing architecture and security hooks
 
 | Boundary | Existing contract | Minimal security hook |
 | --- | --- | --- |
-| Android ↔ cluster BLE | Existing characteristics carry navigation, street, trip, vibration strength, test buzz, fuel and battery records. The audited Android source is pinned in SEC-01. | Validate the characteristic and byte payload before dispatch. Track connection-local freshness at receiver boundaries. Keep diagnostic output redacted. |
+| Android ↔ cluster BLE | Existing characteristics carry navigation, street, trip, vibration strength, test buzz, fuel and battery records. The audited Android source is pinned in SEC-01. | Gate protected GATT operations on the current authenticated, encrypted bond and the two-phone enrollment registry. Validate the payload before dispatch, track freshness, and keep diagnostics redacted. |
 | Controller ↔ controller UART | Supplied configuration is 115200 baud, 8N1, nominal 500 ms updates. The supplied `DATA` record contains 17 fields after its prefix. | Confirm actual delimiters and bounds. Assemble bounded records, validate before publishing, and resynchronize after overflow. |
 | Vehicle state → display and haptics | Arduino_GFX and the existing actuator layer consume vehicle and guidance state. Firmware source is unavailable in the inspected branches. | Expose validity changes and cancellation through existing interfaces. Keep wireless input outside the write authority for vehicle measurements. |
 | Android state → storage, diagnostics and releases | Ride history has two stores in the audited revision. The APK and diagnostics have documented exposure concerns. | Use one authoritative ride store, verify deletion and backup exclusions, redact BLE diagnostics, and gate artifact publication. |
@@ -24,3 +24,5 @@ Transfer the portable security sources and needed signal interface, their tests,
 ## Integration inputs
 
 Obtain both firmware revisions, actual BLE stack and characteristic behaviour, UART framing and size limits, accepted field ranges, monotonic clock behaviour, freshness deadlines and physical haptic stop bounds. Host testing can use synthetic fixtures now. Final device verification also needs the Android build and backup/transfer environment. [Verification matrix](docs/security/verification_matrix.md)
+
+F4 needs the exact Arduino BLE backend and version, a verified owner enrollment and management path, a way to authenticate pairing on both ends, and native bond restoration and removal evidence. Confirm current link status and stable bond identity across privacy addresses and reboot before enabling protected GATT operations. [Device access integration](docs/security/ble_device_access.md)

@@ -1,6 +1,6 @@
-# Three-feature security requirements
+# Security requirements
 
-These eleven requirements supersede the active scope of the prior register. Historical IDs remain available in Git history. Use synthetic values until actual endpoint formats, sensor domains, timeouts, resource budgets and stop bounds are confirmed. [Threat assessment](TARA.md)
+The active register covers F1 through F4. Historical IDs remain available in Git history. Use synthetic values until actual endpoint formats, sensor domains, timeouts, resource budgets and stop bounds are confirmed. [Threat assessment](TARA.md)
 
 | ID | Requirement and acceptance evidence | Prior coverage | Status |
 | --- | --- | --- | --- |
@@ -15,5 +15,8 @@ These eleven requirements supersede the active scope of the prior register. Hist
 | PRIV-002 | Record owner review of exposed credentials, rotation or revocation, and approved cloud restrictions before release. An unresolved owner decision leaves the release gate open. | SR-015 | Approval controls tested with synthetic input. Owner review, remediation and restriction evidence pending. |
 | PRIV-003 | Keep one authoritative ride store and enforce retention, deletion, backup and transfer policy. Per-ride and all-history deletion persist after restart and migration. Test excluded data across preferences, files and temporary copies. | SR-016 | JVM history tests and patch structure verified. Android upgrade, restart, backup and transfer pending. |
 | PRIV-004 | Redact sensitive BLE diagnostics while keeping bounded outcome summaries. Synthetic street text, locations, raw payloads and fixture credentials are absent from captured output. | SR-013 and SR-014 | JVM redaction and bounds verified. Android diagnostic paths patched and awaiting device checks. |
+| BLE-001 | Require an enrolled stack-resolved bond and current encrypted, MITM-authenticated LE Secure Connections evidence before protected GATT operations. A stored bond or missing link evidence yields zero protected dispatches. Gate before F1 and F2. | SEC-01-02, SEC-01-03 | Host gate verified. Native evidence, GATT permissions and callback binding pending. |
+| BLE-002 | Require trusted owner approval for exact-candidate enrollment, removal and reset. Start closed, authorize at most two bond identities, reject a third, and handle duplicates without another write. Revoked and replacement bonds require explicit enrollment before access. | SEC-01-02, SEC-01-03 | Host policy verified. Owner path, pairing association and native unbond tests pending. |
+| BLE-003 | Restore a validated durable registry. Reject malformed or unreadable snapshots and close the running policy on a failed write. Count refusal reasons with 16-bit saturation and no peer details. | SEC-01-02, SEC-01-10 | Simulated persistence and counters verified. Target atomic storage, boot reconciliation and diagnostics pending. |
 
-Authentication and replay protection remain outside these controls. Receiver-side expiry is measured from local acceptance of the input. [Residual risks](TARA.md#residual-risks) · [Verification matrix](verification_matrix.md)
+F4 requires native BLE link authentication at integration. Application-layer cryptographic message integrity and replay protection remain outside these controls. Receiver-side expiry is measured from local acceptance of the input. [Residual risks](TARA.md#residual-risks) · [Verification matrix](verification_matrix.md)

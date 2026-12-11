@@ -7,6 +7,7 @@ MotoSync combines an Android navigation app, ESP32 vehicle firmware and an Ardui
 | F1 Secure Packet and Command Validation | Validate existing BLE payloads and bounded UART records. Reject malformed input with bounded, redacted diagnostics. | C++ and Kotlin BLE validators, C++ UART parser, and saturating rejection counters verified on the host. Live adapters and firmware contract checks are pending. |
 | F2 Communication Freshness and Fail-Safe Handling | Use monotonic receive time for navigation and telemetry, invalidate state on disconnect, and request local haptic cancellation. | C++ and Kotlin freshness logic exercised on the host. Firmware and Android adapters and physical stopping checks are pending. |
 | F3 Android Sensitive-Data Protection | Check artifacts for credential exposure, protect ride history and backups, make deletion consistent, and redact BLE diagnostics. | Release scanner and Kotlin privacy logic verified on the host. Android integration patch prepared and checked against its pinned base. Device checks and owner release evidence are pending. |
+| F4 Restricted BLE Device Access | Allow up to two owner-approved bonded phones on currently authenticated and encrypted BLE links. | Portable C++ policy verified with simulated storage and link evidence. Native BLE and Android compatibility checks are pending. |
 
 ## Integration boundaries
 
@@ -26,12 +27,16 @@ Freshness measures time since local receipt and acceptance. The sender's origina
 
 The release scanner checks Git-tracked source and explicitly selected packages. Android integration keeps the existing ride file authoritative, removes the legacy preferences copy, and replaces raw BLE diagnostics with bounded metadata. The Android patch and credential-owner release checks are documented separately. [F3 source review and integration](docs/security/android_privacy.md)
 
+### F4 restricted BLE device access
+
+The cluster policy requires a current authenticated, encrypted LE Secure Connections link and a durable owner-approved enrollment. Lost link security or revocation closes protected access before command validation and freshness handling. Native pairing is the first Android integration path. [F4 policy and firmware contract](docs/security/ble_device_access.md)
+
 ## Repository and host tests
 
 | Path | Purpose |
 | --- | --- |
 | `core/interfaces/` | Portable signal representation |
-| `core/cluster_security/` | C++ validation, rejection counters and BLE/UART freshness |
+| `core/cluster_security/` | C++ validation, rejection counters, BLE/UART freshness and BLE device access |
 | `kotlin/validation/` | Standalone Kotlin/JVM BLE validator |
 | `kotlin/freshness/` | Standalone Kotlin/JVM BLE freshness tracker |
 | `kotlin/privacy/` | Local ride-history policy and redacted diagnostics |
@@ -43,7 +48,7 @@ Use C++17, CMake and Ninja from a developer shell. Windows examples use x64 MSVC
 
 ~~~powershell
 foreach ($config in @('Debug', 'Release')) {
-    $out = "build/f3-$config"
+    $out = "build/f4-$config"
     cmake -S tests -B $out -G Ninja "-DCMAKE_BUILD_TYPE=$config" `
       "-DCMAKE_TRY_COMPILE_CONFIGURATION=$config" `
       "-DCMAKE_CXX_FLAGS_DEBUG=/Z7 /Ob0 /Od /RTC1"
@@ -62,7 +67,7 @@ $jdk = (Get-ChildItem build/sec04-tools/jdk -Directory | Select-Object -First 1)
 $kotlin = (Resolve-Path build/sec04-tools/kotlin/kotlinc).Path
 $java = Join-Path $jdk bin/java.exe
 $stdlib = Join-Path $kotlin lib/kotlin-stdlib.jar
-$out = 'build/f3-kotlin'
+$out = 'build/f4-kotlin'
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 & $java -cp "$kotlin/lib/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler `
     -no-stdlib -no-reflect -classpath $stdlib -jvm-target 17 -d "$out/security-tests.jar" `
@@ -81,7 +86,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Kotlin freshness tests failed' }
 if ($LASTEXITCODE -ne 0) { throw 'Kotlin privacy tests failed' }
 foreach ($config in @('Debug', 'Release')) {
     foreach ($decisions in @('ble-decisions.txt', 'freshness-decisions.txt')) {
-        cmake -E compare_files "build/f3-$config/$decisions" "$out/$decisions"
+        cmake -E compare_files "build/f4-$config/$decisions" "$out/$decisions"
         if ($LASTEXITCODE -ne 0) { throw "$decisions differ in $config" }
     }
 }
@@ -95,4 +100,6 @@ F2 host verification passed all four CTest targets in Debug and Release and both
 
 F3 passed 10 scanner tests, nine Kotlin privacy scenarios, and 13 static Android patch checks. F1 and F2 regressions passed in Debug, Release and Kotlin. Android build, backup, transfer and device behaviour remain open. [F3 evidence](docs/security/verification_matrix.md#f3-host-evidence)
 
-Validation checks message shape and permitted values. Freshness limits how long accepted values remain current. Peer authentication, cryptographic integrity and replay protection remain open risks. Final integration needs actual endpoint revisions, framing, limits, stop behaviour, and authorized device evidence. Cloud credential rotation and restrictions require owner-side release evidence. [Threat assessment](docs/security/TARA.md) · [Verification results and pending checks](docs/security/verification_matrix.md)
+F4 passed 65 policy checks in each C++ build. All five CTest targets passed in Debug and Release, along with the existing Kotlin and Python suites. [F4 evidence](docs/security/verification_matrix.md#f4-host-evidence)
+
+Final integration needs actual endpoint revisions, framing, limits, stop behaviour, and authorized device evidence. Native BLE peer authentication remains unverified in firmware. Application-layer cryptographic integrity and replay protection remain residual risks. Cloud credential rotation and restrictions require owner-side release evidence. [Threat assessment](docs/security/TARA.md) · [Verification results and pending checks](docs/security/verification_matrix.md)

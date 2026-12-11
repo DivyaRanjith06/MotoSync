@@ -15,6 +15,9 @@ Run the standalone host suite in Debug and Release from a C++17 developer shell.
 | VR-09 | R5 → PRIV-002 | Synthetic tests distinguish public Firebase fields, owner-approved Google client keys and confidential credentials. Release gate documented. | Owner records review, versioned remediation and relevant cloud restrictions before release. |
 | VR-10 | R6 → PRIV-003 | JVM tests cover duplicate cleanup and retry, delete and reset across restart, and storage failures. Static tests check the manifest and exclusions for backup and transfer. | Verify Android upgrade, deletion, restart, backup and transfer on authorized devices. |
 | VR-11 | R7 → PRIV-004 | JVM tests verify redacted metadata, accepted/rejected messages, ring eviction and saturation. Patch checks verify both link call sites. | Inspect Android debug and release diagnostic paths. |
+| VR-12 | R8 → BLE-001 | Simulate current security evidence and deny unauthenticated, unencrypted, unbonded, unresolved and unknown peers. Verify F4 precedes F1/F2 and that retiring a revoked connection cancels remote work. | Verify native permissions and current connection evidence on all protected GATT paths. |
+| VR-13 | R8 → BLE-002 | Exercise empty startup, owner approval, two enrollments, duplicate no-op, third-phone refusal, and removal, replacement and reset. | Verify owner controls, authenticated pairing, bond identity and native removal, including Android compatibility. |
+| VR-14 | R8 → BLE-003 | Simulate reboot, corrupt snapshots, load and write failures, owner recovery and 16-bit counter saturation. | Verify atomic persistence, recovery after power loss, boot reconciliation and redacted runtime diagnostics. |
 
 ## F1 host evidence
 
@@ -38,3 +41,9 @@ BLE fixtures are synthetic examples of the audited Android formats. UART fixture
 - F1 and F2 passed all four CTest targets in fresh x64 MSVC/Ninja Debug and Release builds. Kotlin passed the existing suites and both C++ builds matched the Kotlin decisions for 2,122 BLE validation cases and 62 freshness events.
 
 The Android app, Android backup/transfer, live BLE and cloud restrictions remain unverified. [F3 integration and release gates](android_privacy.md)
+
+## F4 host evidence
+
+- Fresh x64 MSVC/Ninja builds passed all five CTest targets in Debug and Release. The new `ble_device_access_test` passed **65 checks per build** with simulated storage, stack evidence and F1/F2 dispatch.
+- All three existing Kotlin JVM suites passed. C++ and Kotlin matched on 2,122 legacy BLE inputs and 62 freshness events. Ten Python scanner tests and 13 static Android patch checks passed.
+- No live BLE or native bond storage was exercised. Confirm the deployed firmware backend, owner path, link security, revocation and phone compatibility before enabling F4. [Integration contract](ble_device_access.md)

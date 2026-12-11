@@ -1,6 +1,6 @@
 # Limited threat analysis and risk assessment
 
-This register covers the three active security features. The pinned Android audit establishes the observed application behaviour. Hardware topology and UART details came from the supplied system description. Firmware parser behaviour, actual link security and cloud restrictions remain unverified. [Audit evidence](audit_summary.md) · [Integration boundaries](../../PROJECT_CONTEXT.md#existing-architecture-and-security-hooks)
+This register covers the four active security features. The pinned Android audit establishes the observed application behaviour. Hardware topology and UART details came from the supplied system description. Firmware parser behaviour, actual link security and cloud restrictions remain unverified. [Audit evidence](audit_summary.md) · [Integration boundaries](../../PROJECT_CONTEXT.md#existing-architecture-and-security-hooks)
 
 ## Method
 
@@ -17,10 +17,11 @@ Score impact and attack feasibility from 1 to 3 and multiply them. Impact 1 is m
 | R5 | Cloud credential exposure | SEC-01-01 found credential-shaped values in the tracked APK. The artifact is reachable with low barriers. Credential validity, restrictions and usage still need owner evidence. | 3 × 3 = 9 High | PRIV-001, PRIV-002 |
 | R6 | Ride-history privacy exposure | SEC-01-08 found duplicate stores and narrow exclusions. History may be exposed if someone gains access to a retained copy, backup or transfer. | 2 × 2 = 4 Medium | PRIV-003 |
 | R7 | Sensitive diagnostic output | SEC-01-10 confirms raw BLE payload display. Diagnostic access can disclose street text or telemetry. | 2 × 2 = 4 Medium | PRIV-004 |
+| R8 | Unauthorized BLE peer access or enrollment | SEC-01-02 and SEC-01-03 show Android discovery and legacy writes without application-layer peer authorization. If the peripheral accepts an unapproved peer or permits silent enrollment, a nearby phone could send commands or receive telemetry. Firmware permissions and native link security are unknown. | 3 × 2 = 6 High | BLE-001, BLE-002, BLE-003 |
 
 ## Residual risks
 
-- **Peer spoofing, unauthorized access, integrity and replay.** The active work supplies input validity, freshness and local effects controls. It leaves application-level peer authentication, command authorization, cryptographic integrity and replay protection unresolved. A well-formed injected or repeated message can still pass validation and be received as current. Actual native BLE protections require firmware and authorized hardware evidence. Prior T-01–T-04 remain relevant under these conditions.
+- **Peer access, integrity and replay.** F4 provides a host-tested enrollment and authorization policy. Native authenticated pairing, encrypted-link enforcement and bond revocation are unverified on hardware. Application-layer cryptographic message integrity and replay protection remain open. An enrolled or compromised phone can resend a well-formed message that passes F1 and becomes current under F2. Prior T-01–T-04 remain relevant under these conditions.
 - **Compromised phone and physical access.** A compromised phone can use whatever authority the receiver provides. Access to wiring or a controller can bypass assumptions made at the BLE boundary.
 - **GPS and radio.** Measurement validity and provenance depend on the actual sensors and fallback path. Radio interference can interrupt service even with correctly implemented expiry and cancellation.
 - **Data copies.** Public build copies and prior backups may outlive local cleanup. Owner-side credential rotation, restriction and release review remain required. No residual risk is accepted by this document and no automotive certification is claimed.
