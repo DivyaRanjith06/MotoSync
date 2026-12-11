@@ -6,7 +6,7 @@ MotoSync combines an Android navigation app, ESP32 vehicle firmware and an Ardui
 | --- | --- | --- |
 | F1 Secure Packet and Command Validation | Validate existing BLE payloads and bounded UART records. Reject malformed input with bounded, redacted diagnostics. | C++ and Kotlin BLE validators, C++ UART parser, and saturating rejection counters verified on the host. Live adapters and firmware contract checks are pending. |
 | F2 Communication Freshness and Fail-Safe Handling | Use monotonic receive time for navigation and telemetry, invalidate state on disconnect, and request local haptic cancellation. | C++ and Kotlin freshness logic exercised on the host. Firmware and Android adapters and physical stopping checks are pending. |
-| F3 Android Sensitive-Data Protection | Check artifacts for credential exposure, protect ride history and backups, make deletion consistent, and redact BLE diagnostics. | The source audit is recorded. Android changes and device verification are pending. |
+| F3 Android Sensitive-Data Protection | Check artifacts for credential exposure, protect ride history and backups, make deletion consistent, and redact BLE diagnostics. | Release scanner and Kotlin privacy logic verified on the host. Android integration patch prepared and checked against its pinned base. Device checks and owner release evidence are pending. |
 
 ## Integration boundaries
 
@@ -22,6 +22,10 @@ The Android GATT link and controller-to-controller UART keep their present UUIDs
 
 Freshness measures time since local receipt and acceptance. The sender's original message age remains unknown, and replay protection is outside F2. [Verification evidence](docs/security/verification_matrix.md#f2-host-evidence)
 
+### F3 Android privacy
+
+The release scanner checks Git-tracked source and explicitly selected packages. Android integration keeps the existing ride file authoritative, removes the legacy preferences copy, and replaces raw BLE diagnostics with bounded metadata. The Android patch and credential-owner release checks are documented separately. [F3 source review and integration](docs/security/android_privacy.md)
+
 ## Repository and host tests
 
 | Path | Purpose |
@@ -30,6 +34,8 @@ Freshness measures time since local receipt and acceptance. The sender's origina
 | `core/cluster_security/` | C++ validation, rejection counters and BLE/UART freshness |
 | `kotlin/validation/` | Standalone Kotlin/JVM BLE validator |
 | `kotlin/freshness/` | Standalone Kotlin/JVM BLE freshness tracker |
+| `kotlin/privacy/` | Local ride-history policy and redacted diagnostics |
+| `tools/scan_release.py` | Redacted credential and artifact release checks |
 | `tests/` | Standalone CMake/CTest targets, Kotlin tests and shared BLE fixtures |
 | `docs/security/` | Audit evidence, threat analysis, requirements and verification |
 
@@ -37,7 +43,7 @@ Use C++17, CMake and Ninja from a developer shell. Windows examples use x64 MSVC
 
 ~~~powershell
 foreach ($config in @('Debug', 'Release')) {
-    $out = "build/f2-$config"
+    $out = "build/f3-$config"
     cmake -S tests -B $out -G Ninja "-DCMAKE_BUILD_TYPE=$config" `
       "-DCMAKE_TRY_COMPILE_CONFIGURATION=$config" `
       "-DCMAKE_CXX_FLAGS_DEBUG=/Z7 /Ob0 /Od /RTC1"
@@ -49,19 +55,21 @@ foreach ($config in @('Debug', 'Release')) {
 }
 ~~~
 
-Run Kotlin with the workspace-local Kotlin 2.2.10 and JDK 17 from SEC-04. Compare the BLE validation and freshness decisions with both C++ builds.
+Run the standalone Kotlin validation, freshness and privacy suites with the workspace-local Kotlin 2.2.10 and JDK 17 from SEC-04. Compare the BLE validation and freshness decisions with both C++ builds.
 
 ~~~powershell
 $jdk = (Get-ChildItem build/sec04-tools/jdk -Directory | Select-Object -First 1).FullName
 $kotlin = (Resolve-Path build/sec04-tools/kotlin/kotlinc).Path
 $java = Join-Path $jdk bin/java.exe
 $stdlib = Join-Path $kotlin lib/kotlin-stdlib.jar
-$out = 'build/f2-kotlin'
+$out = 'build/f3-kotlin'
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 & $java -cp "$kotlin/lib/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler `
     -no-stdlib -no-reflect -classpath $stdlib -jvm-target 17 -d "$out/security-tests.jar" `
     kotlin/validation/BlePayloadValidation.kt kotlin/freshness/CommunicationFreshness.kt `
-    tests/kotlin/BlePayloadValidationTest.kt tests/kotlin/CommunicationFreshnessTest.kt
+    kotlin/privacy/BleDiagnostics.kt kotlin/privacy/RideHistory.kt `
+    tests/kotlin/BlePayloadValidationTest.kt tests/kotlin/CommunicationFreshnessTest.kt `
+    tests/kotlin/AndroidPrivacyTest.kt
 if ($LASTEXITCODE -ne 0) { throw 'Kotlin compilation failed' }
 & $java -cp "$out/security-tests.jar;$stdlib" motosync.security.BlePayloadValidationTestKt `
     tests/fixtures/ble_payloads.tsv "$out/ble-decisions.txt"
@@ -69,16 +77,22 @@ if ($LASTEXITCODE -ne 0) { throw 'Kotlin BLE validation tests failed' }
 & $java -cp "$out/security-tests.jar;$stdlib" motosync.security.CommunicationFreshnessTestKt `
     tests/fixtures/ble_freshness.tsv "$out/freshness-decisions.txt"
 if ($LASTEXITCODE -ne 0) { throw 'Kotlin freshness tests failed' }
+& $java -cp "$out/security-tests.jar;$stdlib" motosync.security.AndroidPrivacyTestKt $out
+if ($LASTEXITCODE -ne 0) { throw 'Kotlin privacy tests failed' }
 foreach ($config in @('Debug', 'Release')) {
     foreach ($decisions in @('ble-decisions.txt', 'freshness-decisions.txt')) {
-        cmake -E compare_files "build/f2-$config/$decisions" "$out/$decisions"
+        cmake -E compare_files "build/f3-$config/$decisions" "$out/$decisions"
         if ($LASTEXITCODE -ne 0) { throw "$decisions differ in $config" }
     }
 }
 ~~~
 
+Run the scanner's synthetic tests with `python -B -m unittest discover -s tests -p test_release_scan.py -v`. After applying the Android patch in an isolated checkout, run `python -B tests/verify_android_privacy_patch.py <android-checkout>`.
+
 F1 host verification passed all three CTest targets in Debug and Release. Kotlin and both C++ builds agreed on 2,122 BLE inputs. UART tests verified 512 malformed records and 512 following recovery records, in addition to named checks. [Packet rules and integration hooks](docs/security/packet_validation.md) · [Verification evidence](docs/security/verification_matrix.md)
 
 F2 host verification passed all four CTest targets in Debug and Release and both Kotlin JVM suites. All three runs matched on 62 shared BLE freshness events. Each C++ run passed 12 UART freshness and isolation checks. Host deadlines are synthetic. [F2 evidence](docs/security/verification_matrix.md#f2-host-evidence)
+
+F3 passed 10 scanner tests, nine Kotlin privacy scenarios, and 13 static Android patch checks. F1 and F2 regressions passed in Debug, Release and Kotlin. Android build, backup, transfer and device behaviour remain open. [F3 evidence](docs/security/verification_matrix.md#f3-host-evidence)
 
 Validation checks message shape and permitted values. Freshness limits how long accepted values remain current. Peer authentication, cryptographic integrity and replay protection remain open risks. Final integration needs actual endpoint revisions, framing, limits, stop behaviour, and authorized device evidence. Cloud credential rotation and restrictions require owner-side release evidence. [Threat assessment](docs/security/TARA.md) · [Verification results and pending checks](docs/security/verification_matrix.md)
