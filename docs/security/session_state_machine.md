@@ -1,0 +1,33 @@
+# Secure BLE v1 session state machine
+
+Each endpoint holds one active session context per supported link. Associate callbacks and timers with an adapter-provided connection generation. A callback from a retired generation cannot affect the active connection, its queue or its counters for ordering. Enrollment and revocation are authorized administrative actions outside the application message channel. [Wire specification](protocol_specification.md)
+
+| State | Entry and permitted operations | Transition and timeout |
+| --- | --- | --- |
+| Disconnected | No session keys, live messages, or remote actuation. Discovery and authorized native pairing are allowed. | New connection enters Connected unauthenticated. Endpoint restart begins here. |
+| Connected unauthenticated | Negotiate native encryption and authenticated peer binding, secure characteristics, indications, and capacity. Application records are blocked. | When all transport checks pass, enter Authenticating. Start a bounded setup deadline at connection acceptance. Failure or expiry enters Authentication failed. |
+| Authenticating | One four-message attempt. Android sends ClientHello. ESP32 checks enrollment and its tag, creates a fresh session ID and returns ServerHello. Android verifies the echoed challenge and proof, then sends ClientFinish. ESP32 verifies it and sends ServerReady. All app data remains blocked. | Android enters Authenticated after validating ServerReady. ESP32 enters Authenticated only after successful transport completion of its ServerReady indication. Use an absolute handshake deadline measured from entry. Any invalid step, mismatch, ambiguous completion or deadline expiry enters Authentication failed. |
+| Authenticated | Accept only protected, session-bound traffic that passes replay, schema and command policy checks. Sequence counters start at one in each direction. | Disconnect, security loss, revocation, expiry, sequence gap or exhaustion, or unrecoverable transport failure enters Session invalidated. An adapter failure during the final indication also invalidates any peer readiness when the link closes. |
+| Authentication failed | Record one redacted failure outcome and discard handshake material. Reject app data. | Close the link. Apply a bounded reconnect backoff and attempt budget before a fresh setup. |
+| Session invalidated | Immediately reject old-session data, cancel sends and remote haptic output, clear current navigation and telemetry status, and release transient keys and counters. | Close the GATT connection and return to Disconnected. Recovery always begins with new challenges and keys. |
+
+The Android adapter may receive ServerReady before the ESP32 observes indication completion. Serialize first application submission after the local handshake flow completes. The ESP32 can temporarily hold at most the first correctly framed early record on the current protected link, with the handshake deadline still running. It processes the record only after successful ServerReady completion. Discard it if completion fails, the deadline expires or the generation changes. A second early record causes setup failure. Neither endpoint accepts or dispatches commands during this window.
+
+## Authorization after readiness
+
+| Input | Gate and allowed effect |
+| --- | --- |
+| Navigation, street, trip | Authorized navigation capability. Navigation can update only guidance state. Street and trip apply only within active guidance. Off clears route cues and cancels pending navigation haptics. Arrived also stops actionable guidance and cancels its haptics. |
+| Vibration strength | Separate configuration capability and approved hardware bound. Update session configuration only. No immediate motor output and no replay of cached settings across sessions. |
+| Normal navigation haptics | Separate receiver permission for navigation haptics, current guidance, and approved duration, strength, rate and deduplication policy. Process through the actuator adapter. A fresh network sequence does not itself earn a new physical trigger. |
+| Test buzz | Disabled by default. Requires explicit diagnostic capability and separately authorized, locally enabled diagnostic mode with the approved safety interlocks and limits. Expire that mode and cancel pending output on session loss. |
+| Fuel and battery | Only the authenticated ESP32 direction may supply telemetry to the Android cache. The ESP32 obtains readings from its trusted vehicle interface. Android traffic has zero authority to write vehicle measurements, provenance or sensor faults. |
+
+Authorization denial consumes the authenticated in-order sequence but never changes the target state or extends freshness. Missing hardware safety policy means zero motor output. [Security requirements](security_requirements.md)
+
+## Monotonic time and cleanup
+
+- Use a caller-supplied monotonic millisecond clock. Calculate age from local receive or send-enqueue time. Configure setup and handshake deadlines, absolute and idle session lifetime, per-field receive expiry, local queue age, diagnostic mode expiry and output stop limits. Expiry occurs at elapsed time greater than or equal to the applicable duration. Check deadlines before processing data and on timer ticks, even when no data arrives. Reset or a clock regression invalidates the session.
+- Each endpoint renews its idle timer only after locally accepting a fresh, authenticated, authorized and semantically valid application record. A sender cannot infer acceptance from ATT completion. An endpoint with no accepted incoming traffic can expire while it is still sending. The absolute lifetime is fixed at session establishment and the earliest endpoint close controls. Valid fuel and battery independently renew their receive times. A fuel fault clears its current value and becomes a fault. Only a valid navigation maneuver renews guidance. Street and trip do not prolong it. Loss or expiry clears affected current flags and cancels pending or active remote haptics where applicable.
+- Timestamp pending sends at their creation and drop expired work before sequence allocation. On reconnect, start from newly produced intent and samples. No clock synchronization or sender age is encoded. A delayed, first-arriving valid record within an open session can only be aged from receipt. If the approved limits require end-to-end source-age proof, revise the versioned protocol before enabling the affected live function.
+- Session sequence checks reject repeats. Local expiry and semantic haptic deduplication remain separate controls. Synthetic timer values for deterministic checks are documented in the [test plan](protocol_test_plan.md). All deployment durations, stop bounds, and actuator limits are open.

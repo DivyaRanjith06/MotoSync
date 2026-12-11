@@ -2,6 +2,8 @@
 
 The checks below are proposed. SEC-02 established traceability and ran no device or security tests. Use synthetic records, a fake monotonic clock, a scripted in-memory transport, and controlled cloud or device environments. Use authorized equipment for later live checks. Associate results with source revisions, fixtures, preconditions, expected and observed outcomes, and unresolved evidence. Publish redacted summaries. [Requirements](security_requirements.md) · [Risk register](TARA.md)
 
+The SEC-03 protocol plan maps its `PT` cases and cross-language wire fixtures to the existing `V` checks. Cloud, location privacy, sensor and optional history checks retain their separate scope. [Protocol test plan](protocol_test_plan.md)
+
 ## Boundary and session controls
 
 | Test | Threat → requirement | Method and pass evidence | Prerequisite |

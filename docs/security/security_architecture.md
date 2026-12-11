@@ -1,0 +1,33 @@
+# SEC-03 secure communication architecture
+
+**Status:** Proposed v1, design only. The Android compatibility reference is `member2-app` at `7c669ad10e2320a89c30153a9535c22bd26370d5`. The audited branch uses legacy GATT messages. The ESP32 firmware, Arduino core and BLE library versions, and target GATT configuration remain unverified. [Audit evidence](audit_summary.md) · [Threat assessment](TARA.md)
+
+## Mechanism decision
+
+| Option | Threat coverage and replay | Key management, overhead and implementation |
+| --- | --- | --- |
+| Authenticated native BLE | Verified authenticated pairing and encrypted attributes can protect link identity, integrity and confidentiality. The application still needs explicit enrollment policy, command authorization, freshness, and application-session replay semantics. | Uses platform bonds. No application MAC overhead. Suitable only if both stacks can demonstrate that the correct enrolled bond gates every protected operation and meet the application session requirements. Current Android and firmware evidence cannot establish that. |
+| Authenticated native BLE plus HMAC-SHA256 | BLE protects confidentiality. Provisioned pair identity, authenticated application sessions and directional sequence checks address T-01 through T-04 and T-12. Command policy and expiry handle effects after successful authentication. HMAC provides no confidentiality or forward secrecy. | One distinct application key per enrollment, plus the native bond. A 16-byte MAC per frame and a four-frame handshake. Straightforward to exercise on hosts via established HMAC and HKDF providers. Requires verification of authenticated BLE and fail-closed attribute handling on hardware. |
+| Authenticated native BLE plus AES-GCM | Adds application-layer confidentiality and integrity, with application replay checks still required. Useful if sensitive payloads must cross a transport boundary beyond the verified encrypted link. | Requires equivalent enrollment and key separation, a rigorously unique nonce scheme, AEAD provider checks, and ciphertext/tag framing. A 16-byte tag plus any explicit nonce adds to the existing metadata. The audited direct-link architecture establishes no separate confidentiality boundary that requires both layers. |
+
+**Select authenticated native BLE plus HMAC-SHA256 for v1.** Application proofs bind the enrolled pair and session even where Android APIs provide limited security-state visibility. Require audited, peer-bound authenticated BLE encryption on the actual device for every v1 characteristic and its notification configuration. If integration cannot establish that assurance, v1 stays disabled for live operation and the team reassesses the transport or a separately versioned AEAD design. No automatic downgrade or algorithm negotiation is defined. [HMAC specification](https://www.rfc-editor.org/rfc/rfc2104) · [HKDF specification](https://www.rfc-editor.org/rfc/rfc5869) · [Arduino ESP32 BLE reference](https://docs.espressif.com/projects/arduino-esp32/en/latest/libraries/ble.html)
+
+## Implementation boundaries
+
+| Component | Responsibilities and verification |
+| --- | --- |
+| Kotlin protocol and policy | Pure Kotlin codec, directional sessions, command gateway and redacted counters behind the existing `ClusterLink` integration point. The JVM provider uses standard Java cryptographic APIs for HMAC, secure randomness and constant-time tag verification, with HKDF composed according to RFC 5869. Exercise using CTest-independent Kotlin/JVM fixtures once a toolchain is available. |
+| Portable C++17 sender and receiver | Typed records, bounded buffers, byte codec, state machine, monotonic-clock policy, authorization and actuator intent. Inject HMAC-SHA256, HKDF, fixed-length constant-time comparison, secure randomness and credential access through a provider boundary. Use existing platform libraries, such as Windows CNG HMAC for the host and the Arduino build's supported Mbed TLS or PSA APIs for the target after confirming versions and features. Unit-test the core without Arduino, LVGL, SDL, or GPIO. |
+| Host simulator | Script an in-memory transport, fake monotonic clock, synthetic key store and simulated ESP32 sender/receiver. Feed the same fixture bytes to Kotlin and C++. Record accepted typed intents, rejection counters, and simulated actuator starts and stops. Route no simulation message to physical hardware. |
+| Android GATT adapter | Correlate operations with the current connection, surface transport capability and verified native security policy, and map application session readiness to the existing `ClusterLink` state. Retain existing navigation and UI boundaries. Confirm permission behaviour, indications, and MTU on supported devices. |
+| Arduino ESP32 integration adapter | Enforce authenticated encrypted access and peer binding in the BLE stack. Expose verified link state and bounded records to portable code. Route approved intents through the hardware layer and accept vehicle measurements through a separate interface. Provide HAL cancellation, isolated credential storage, and device tests. |
+
+Git, Python, CMake, Ninja and MSVC are available. Python standard-library checks can validate fixtures today, and the existing standalone CMake/CTest project can host later C++ tests. The Android repo carries a Gradle wrapper and Java 25 daemon toolchain declaration. Java, Kotlin CLI, ADB and Arduino CLI were not found on PATH. Installed SDK coverage and the actual Arduino cryptographic provider are unverified. [ESP-IDF Mbed TLS reference](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/protocols/mbedtls.html) · [Android GATT reference](https://developer.android.com/reference/android/bluetooth/BluetoothGatt)
+
+## Coverage and integration gates
+
+- HMAC and session ordering address spoofing, tampering and replay. Policy, validation, deadlines and transport budgets address over-privileged commands and resource pressure. Redacted event counters support diagnosis.
+- Cloud credential remediation and location history privacy remain independent gates under SR-015 and SR-016. The BLE design leaves them open. SD-001 and SD-002 require sensor and firmware evidence. Optional protected diagnostic history under SR-018 is deferred.
+- Verify both endpoints agree on approved device identity, pairing capabilities, link security and attribute permissions, GATT UUIDs and limits, safe haptic stops, key lifecycle, and deployment timers before enabling live traffic.
+
+[Wire protocol](protocol_specification.md) · [State machine](session_state_machine.md) · [Key management](key_management.md) · [Test plan](protocol_test_plan.md)
